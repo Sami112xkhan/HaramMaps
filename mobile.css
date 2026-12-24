@@ -168,3 +168,185 @@ body[data-night=true] .primary,body[data-night=true] .switch .on{color:#fff}
  .body .grid .tile{border-radius:15px}
  .switch,.layers{border-radius:16px}
 }
+
+/* Neutral glass surfaces and rounded navigation. */
+:root{--green:#344d61;--glass:rgba(250,252,255,.84);--glass-line:rgba(255,255,255,.9);--dark:#213343}
+header{background:rgba(249,251,254,.96)}
+.brand,.where svg{color:#29465c}
+.switch,.layers,.group,.compass{border-radius:999px}
+.switch,.layers{padding:5px}
+.switch button,.layers>button,.group button,.tile,.go,.primary,.secondary,.language button,label{border-radius:999px}
+.switch .on,.primary,.go,.getGPS{background:linear-gradient(145deg,#536f88,#30485e)}
+.group{overflow:hidden}
+.tile{background:rgba(226,235,245,.75);color:#30475c;border-color:#dce5ee}
+body[data-night=true] :is(aside,header,.compass,.group,.switch,.layers){--glass:rgba(22,31,45,.94);--glass-line:#475569;--dark:#e7eef7;--sub:#b7c5d5;--green:#9ac9ee}
+body[data-night=true] header{background:#172332}
+
+/* Floating navigation with a continuous glass surface. */
+#bottom{
+ background:rgba(244,248,255,.58);
+ border:1px solid rgba(255,255,255,.85);
+ border-radius:999px;padding:4px;gap:3px;
+ box-shadow:0 8px 30px #26384a30,inset 0 1px 1px #fff9;
+ -webkit-backdrop-filter:blur(28px) saturate(170%);
+ backdrop-filter:blur(28px) saturate(170%);
+ touch-action:pan-y;
+}
+#bottom .switch,#bottom .layers{
+ background:transparent;border:0;box-shadow:none;backdrop-filter:none;
+ -webkit-backdrop-filter:none;padding:0;
+}
+#bottom button{
+ border-radius:999px;
+ transition:transform .38s cubic-bezier(.18,1.35,.35,1),background .2s,box-shadow .25s;
+}
+#bottom button:active{transform:scale(.92)}
+#bottom .on{
+ background:linear-gradient(160deg,#f9fcffdd,#b9cbe3bb);
+ color:#263d57;box-shadow:inset 0 1px 2px #fff,0 2px 7px #25384a30;
+}
+body[data-night=true] #bottom{background:#223044df;border-color:#53647c}
+body[data-night=true] #bottom .on{background:#53677f;color:#fff}
+#bottom .switch{touch-action:none}
+#bottom .switch.dragging .on{transform:translateX(var(--drag,0px));transition:none}
+
+/* Floating chrome leaves the map visible around the controls. */
+#map{inset:0}
+header{
+ position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;
+ transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);
+ height:48px;padding:4px 10px;gap:8px;border-radius:999px;
+ background:rgba(242,247,253,.78);border:1px solid #fff9;
+ -webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);
+}
+header .brand img{width:32px}
+header .brand{font-size:17px}
+header .where{display:none}
+header .right{gap:3px}
+header button{border-radius:999px}
+header .round{border:0;width:34px;height:34px}
+header .language{border:0;padding:0;margin:0}
+header .language svg{display:none}
+header .language button{padding:0 9px;line-height:30px}
+#tools{top:70px}
+#notice{top:70px;bottom:auto}
+aside{top:74px;max-height:calc(100dvh - 90px)}
+@media(max-width:760px) and (min-height:491px){
+ aside{top:auto;bottom:max(6px,env(safe-area-inset-bottom));padding-bottom:6px}
+ aside:not(.open) .body{display:none}
+ aside:not(.open){padding-top:2px}
+ aside:not(.open) .handle{height:16px}
+ aside:not(.open) .searchline{height:42px}
+ aside:not(.open) .searchline label,aside:not(.open) .go{height:40px}
+ aside:not(.open) .go{width:40px}
+ #bottom{bottom:calc(var(--sheet) + 20px)}
+ #credits{bottom:calc(var(--sheet) + 67px)}
+ #tools,#notice{top:68px}
+}
+
+/* Blur remains available on browsers that cannot refract a backdrop. */
+.glass-filter{position:absolute;pointer-events:none}
+:is(header,#bottom){
+ isolation:isolate;
+ background:linear-gradient(175deg,#ffffff45,#f7fbff15 52%,#eaf5ff33);
+ border:1px solid #ffffff9e;
+ box-shadow:0 7px 24px #14253524,inset 0 1px 1px #fffd,inset 0 -1px 2px #869ca454;
+ -webkit-backdrop-filter:blur(12px) saturate(155%);
+ backdrop-filter:blur(12px) saturate(155%);
+}
+@supports (backdrop-filter:url("#glass-bend")){
+ :is(header,#bottom){
+  backdrop-filter:url("#glass-bend") blur(9px) saturate(155%);
+ }
+}
+:is(header,#bottom)::before{
+ content:"";
+ position:absolute;inset:1px;z-index:-1;border-radius:inherit;pointer-events:none;
+ background:linear-gradient(166deg,#ffffff6b 0%,transparent 30% 74%,#effbff5e 100%);
+}
+body[data-night=true] :is(header,#bottom){
+ background:linear-gradient(180deg,#283c56a8,#111d32a3);
+ border-color:#d9ebff52;
+ box-shadow:0 7px 28px #050a15aa,inset 0 1px 1px #edf8ff55;
+}
+body[data-night=true] :is(header,#bottom)::before{opacity:.42}
+header .language .active,#bottom .on{
+ background:linear-gradient(160deg,#ffffff8a,#dbe9f64f);
+ box-shadow:inset 0 1px 1px #fff9,0 2px 6px #14253520;
+}
+body[data-night=true] :is(header .language .active,#bottom .on){
+ background:#adc9e448;color:#f3f8ff;
+}
+header .brand img{width:34px;height:34px}
+#tools .locate-button{
+ inline-size:44px;block-size:44px;box-sizing:border-box;
+ flex:0 0 44px;border-radius:50%;padding:0;border:1px solid #ffffffae;
+ color:#304b60;background:#edf6ffd9;box-shadow:0 5px 16px #19304424;
+ -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+}
+#tools .locate-button.live{background:#355e84;color:white}
+body[data-night=true] #tools .locate-button:not(.live){background:#263f58;color:#edf7ff}
+#notice:empty{display:none}
+header .brand{white-space:nowrap;line-height:1.1}
+@media(max-width:760px){
+ header{gap:4px;padding-inline:7px}
+ header .brand{font-size:clamp(12px,3.8vw,16px);gap:5px}
+ header .brand img{width:30px;height:30px}
+ header .language button{padding-inline:6px;font-size:12px}
+ header .right{gap:1px}
+ header .round{width:30px;height:34px}
+ header .round svg{width:18px}
+}
+.official-map{
+ display:inline-block;margin:0 0 8px;color:var(--green);
+ font-size:12px;text-underline-offset:3px;
+}
+
+.tower-time{
+ display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 5px;
+}
+.tower-time>div{
+ padding:7px 11px;border-radius:13px;background:#7c9ebe1b;
+}
+.tower-time dt{font-size:11px;color:var(--sub)}
+.tower-time dd{margin:2px 0 0;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+
+/* Glass control motion stays on the compositor and does not shift the map. */
+#bottom .switch{position:relative;isolation:isolate}
+#bottom .switch::before{
+ content:"";position:absolute;inset:0 auto 0 0;width:50%;border-radius:999px;z-index:-1;
+ background:linear-gradient(160deg,#ffffff8a,#dbe9f64f);
+ box-shadow:inset 0 1px 1px #fff9,0 2px 6px #14253520;
+ transform:translateX(calc(var(--segment,0%) + var(--drag,0px)));
+ transition:transform .36s cubic-bezier(.22,1.25,.38,1);
+ pointer-events:none;
+}
+#bottom .switch:has([data-act="3d"].on){--segment:100%}
+#bottom .switch.dragging::before{transition:none}
+#bottom .switch button{flex:1 1 50%}
+#bottom .switch.dragging .on{transform:none}
+#bottom .switch .on,body[data-night=true] #bottom .switch .on{background:none;box-shadow:none}
+body[data-night=true] #bottom .switch::before{background:#adc9e448;box-shadow:inset 0 1px 1px #fff4}
+dialog[open]{animation:map-dialog-in .28s cubic-bezier(.22,1,.36,1) both}
+@keyframes map-dialog-in{
+ from{opacity:0;transform:translateY(8px) scale(.98)}
+ to{opacity:1;transform:translateY(0) scale(1)}
+}
+@media(prefers-reduced-motion:reduce){
+ #bottom .switch::before,dialog[open]{transition:none;animation:none}
+}
+
+/* Compress on press and spring back on release without moving the hit target. */
+:is(.brand,.round,.tile,.go,.locate-button,.primary,.secondary,.options button){
+ transition:scale 270ms cubic-bezier(.22,1.26,.35,1),background-color 160ms,color 160ms;
+}
+:is(.brand,.round,.tile,.go,.locate-button,.primary,.secondary,.options button):active{
+ scale:.955;
+ transition-duration:85ms;
+}
+#bottom .layers button svg{transition:rotate 260ms cubic-bezier(.2,.9,.35,1),scale 180ms}
+#bottom .layers button:active svg{rotate:-13deg;scale:.9}
+@media(prefers-reduced-motion:reduce){
+ :is(.brand,.round,.tile,.go,.locate-button,.primary,.secondary,.options button):active{scale:1}
+ #bottom .layers button:active svg{rotate:none;scale:1}
+}

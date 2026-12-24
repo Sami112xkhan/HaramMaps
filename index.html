@@ -6,8 +6,89 @@
 <title>Haramain Maps</title>
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/mark.svg">
+<!-- Critical styles paint the skeleton before fonts and the map bundle load. -->
+<style>
+ body[data-loading]{margin:0;background:#edf0ed}
+ body[data-loading] > :not(#opening){visibility:hidden}
+ #opening{
+  --loading-paper:#edf0ed;--loading-ink:#213c46;--loading-wash:#c4d2ce;
+  position:fixed;inset:0;z-index:40;overflow:hidden;display:grid;place-items:center;
+  background:radial-gradient(ellipse at 50% 44%,#fdfcf6,var(--loading-paper) 72%);
+  color:var(--loading-ink);font-family:system-ui,sans-serif;
+  pointer-events:none;transition:opacity 260ms ease-out;
+ }
+ #opening[data-theme=night]{
+  --loading-ink:#edf7f5;--loading-wash:#536a6f;--loading-paper:#111e2b;
+  background:radial-gradient(ellipse at 50% 44%,#263e49,var(--loading-paper) 72%);
+ }
+ body:not([data-loading]) #opening{opacity:0}
+ .opening-map,.opening-map span{position:absolute;pointer-events:none}
+ .opening-map{
+  width:min(76vw,470px);aspect-ratio:1;transform:rotate(-19deg) scaleY(.75);
+ }
+ .opening-map span{
+  box-sizing:border-box;inset:0;border:1px solid var(--loading-wash);border-radius:33%;
+  animation:opening-trace 2.2s ease-in-out infinite both;
+ }
+ .opening-map span:nth-child(2){inset:6%;animation-delay:-.18s}
+ .opening-map span:nth-child(3){inset:12%;animation-delay:-.36s}
+ @keyframes opening-trace{0%,100%{opacity:.38;transform:scale(.985)}50%{opacity:.9;transform:scale(1.018)}}
+ .opening-brand{display:grid;justify-items:center;gap:12px;position:relative;text-align:center}
+ .opening-brand img{width:64px;height:64px;display:block}
+ .opening-brand strong{font-size:clamp(21px,4vw,28px);font-weight:720;letter-spacing:-.02em}
+ .opening-state{font-size:13px;opacity:.76}
+ .opening-pill{position:absolute;height:44px;border-radius:999px;background:var(--loading-wash);opacity:.34}
+ .opening-pill.top{top:max(14px,env(safe-area-inset-top));width:min(80vw,320px)}
+ .opening-pill.bottom{bottom:max(16px,env(safe-area-inset-bottom));width:min(86vw,420px)}
+ #opening [lang=ar],#opening[data-language=ar] [lang=en]{display:none}
+ #opening[data-language=ar] [lang=ar]{display:inline}
+ #opening[data-error]{pointer-events:auto}
+ .opening-reload{display:none;color:inherit;font-size:13px;text-underline-offset:3px}
+ #opening[data-error] .opening-reload{display:inline}
+ @media(prefers-reduced-motion:reduce){
+  #opening,.opening-map span{animation:none;transition:none}
+ }
+</style>
 </head>
-<body>
+<body data-loading>
+<div id="opening" role="status">
+ <div class="opening-pill top" aria-hidden="true"></div>
+ <div class="opening-map" aria-hidden="true"><span></span><span></span><span></span></div>
+ <div class="opening-brand">
+  <img src="/mark.svg?v=3" width="64" height="64" alt="" fetchpriority="high">
+  <strong lang="en">Haramain Maps</strong><strong lang="ar" dir="rtl">خرائط الحرمين</strong>
+  <span class="opening-state" lang="en">Loading map</span>
+  <span class="opening-state" lang="ar" dir="rtl">جارٍ تحميل الخريطة</span>
+  <a class="opening-reload" href="">Reload map · إعادة تحميل الخريطة</a>
+  <noscript>Enable JavaScript to open the map. · فعّل جافاسكربت لعرض الخريطة.</noscript>
+ </div>
+ <div class="opening-pill bottom" aria-hidden="true"></div>
+</div>
+<script>
+ (() => {
+  const opening = document.getElementById('opening')
+  const params = new URLSearchParams(location.search)
+  try {
+   opening.dataset.language = params.get('lang') || JSON.parse(localStorage.getItem('hm-language')) || 'en'
+   if (JSON.parse(localStorage.getItem('hm-night'))) opening.dataset.theme = 'night'
+  } catch {
+   opening.dataset.language = params.get('lang') || 'en'
+  }
+  window.addEventListener('error', event => {
+   if (!document.body.hasAttribute('data-loading') ||
+       !event.message && event.target?.tagName !== 'SCRIPT') return
+   opening.dataset.error = ''
+   opening.querySelector('[lang="en"].opening-state').textContent = 'Map could not load'
+   opening.querySelector('[lang="ar"].opening-state').textContent = 'تعذر تحميل الخريطة'
+  }, true)
+ })()
+</script>
+<svg class="glass-filter" aria-hidden="true" width="0" height="0">
+ <filter id="glass-bend" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+  <feImage href="/glass-displacement.png" preserveAspectRatio="none" result="lens"/>
+  <feDisplacementMap in="SourceGraphic" in2="lens" scale="11" xChannelSelector="R" yChannelSelector="G"/>
+ </filter>
+</svg>
 <div id="map">
   <canvas id="scene"></canvas>
   <canvas id="plan" hidden></canvas>

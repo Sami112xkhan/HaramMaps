@@ -20,10 +20,11 @@ export const categories = {
 }
 export const types=Object.keys(categories)
 export const quick=['gate','escalator','wheelchair','elevator','parking','restroom','water','prayer','more']
-export const levels=['-1','0','0.5','1','1.5','2']
+export const levels=['-1','0','0.5','1','1.5','2','roof']
 export function levelName(l,t){
  if(!l)return t('All levels','كل الأدوار')
  if(l==='-1')return t('Basement','القبو')
+ if(l==='roof')return t('Rooftop','السطح')
  if(l==='0')return t('Ground','الأرضي')
  return t('Level '+l,'الدور '+l)
 }
@@ -67,7 +68,12 @@ export function locate(p){
  const [x,z]=project(p.lon,p.lat)
  return {...p,x,z}
 }
-export const records=[...places,...region].map(p=>{
+// The Saudi Press Agency's 2025 gate list supersedes these older display refs.
+const mainGateNumbers={n4318154228:'62',n4318154227:'45'}
+export const records=[...places,...region].map(source=>{
+ const official=mainGateNumbers[source.id]
+ const p=official?{...source,ref:official,
+  en:source.en.replace(/\d+$/,official),ar:source.ar.replace(/\d+$/,official)}:source
  const levels=(p.level||'').split(/[;,]/).filter(Boolean).sort((a,b)=>Number(a)-Number(b))
  const group=categories[p.kind]
  const key=clean([p.en,p.ar,p.ref,group[0],group[1],group[4],extras[p.id],p.wheelchair==='yes'?categories.wheelchair[4]:''].join(' '))

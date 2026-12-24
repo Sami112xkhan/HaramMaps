@@ -1,79 +1,99 @@
-// Orthographically projected walkers. Render only the visible streams.
-// Body, head, arms and stride are pre-painted once per sprite.
-export function makeCrowd(canvas){
- const ctx=canvas.getContext('2d'),reduced=matchMedia('(prefers-reduced-motion: reduce)')
- let seed=1045
- const random=()=>((seed=seed*16807%2147483647)/2147483647)
- let w,h,raf,view,render,lastTime=0
- function sprite(dark,skin,step){
-  const el=document.createElement('canvas');el.width=48;el.height=62
-  const c=el.getContext('2d')
-  function oval(x,y,a,b,color){c.fillStyle=color;c.beginPath();c.ellipse(x,y,a,b,0,0,Math.PI*2);c.fill()}
-  oval(28,54,18,5,'#50342140')
-  oval(19,52+step,3,3,'#463327');oval(26,52-step,3,3,'#48342e')
-  const cloth=c.createLinearGradient(12,0,34,0)
-  for(const [offset,col] of [[0,dark?'#111016':'#a79f97'],[.45,dark?'#443d40':'#ffffff'],[.8,dark?'#211e25':'#e8e4df'],[1,dark?'#17151c':'#ada39a']])cloth.addColorStop(offset,col)
-  oval(23,36,9,17,cloth)
-  oval(23,24,11,10,cloth)
-  oval(13,30-step,2.8,9,cloth);oval(33,30+step,2.8,9,cloth)
-  oval(23,15,6,7,dark?'#29252a':skin)
-  oval(23,12,5,4,dark?'#393339':skin==='#ad7354'?'#342c27':'#f8f4e9')
-  return el
+import * as T from 'three'
+
+// Architecture and pilgrims share a depth buffer, including during rotation.
+export function makeCrowd(scene,{courtyard,firstFloor,terrace,prayer}){
+ const group=new T.Group()
+ group.visible=false
+ scene.add(group)
+ const limit=520
+ const material=new T.MeshLambertMaterial()
+ const body=new T.InstancedMesh(new T.CylinderGeometry(.22,.28,.87,7),material,limit)
+ const head=new T.InstancedMesh(new T.SphereGeometry(.12,7,5),material,limit)
+ const leg=new T.InstancedMesh(new T.CylinderGeometry(.07,.075,.47,5),material,limit*2)
+ for(const batch of [body,head,leg]){
+  batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  batch.frustumCulled=false
+  group.add(batch)
  }
- const sprites=Array.from({length:12},(_,i)=>sprite(i%3===0,i%2?'#ad7354':'#bd9174',i<6?-2:2))
- const pilgrims=[],gathering=[]
- function stream(radius,n,upper=false){
-  for(let i=0;i<n;i++)pilgrims.push({r:radius+random()*.52,a:Math.PI*2*(i+random()*.64)/n,rate:(.83+.19*random())/radius,upper,style:Math.floor(random()*6)})
+ const dummy=new T.Object3D()
+ const point=new T.Vector2()
+ const fabric=[0xf8f6ee,0xece8df,0xfffdf8,0xdcd8d0,0x36383e,0x202c36]
+ const skin=[0xd2a385,0xb17d5b,0x85543f]
+ const color=new T.Color()
+ for(let i=0;i<limit;i++){
+  color.setHex(fabric[i%fabric.length]);body.setColorAt(i,color)
+  leg.setColorAt(i*2,color);leg.setColorAt(i*2+1,color)
+  head.setColorAt(i,color.setHex(skin[i%skin.length]))
  }
- for(let i=0;i<11;i++)stream(16.4+i*1.04,Math.round((16+i)*3.8))
- // Upper floors require surveyed paths; simulate the ground stream only.
- for(let i=0;i<100;i++){
-  const r=.6+Math.sqrt(random())*5.5,a=random()*3.6-1.42
-  gathering.push({x:7+r*Math.cos(a),z:2+r*Math.sin(a),style:Math.floor(random()*6)})
+ function lanes(path){
+  const points=path.map(([x,z])=>new T.Vector2(x,z))
+  const lengths=[0]
+  for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+points[i].distanceTo(points[i-1]))
+  return {points,lengths,total:lengths.at(-1)}
  }
- function resize(){
-  const dpr=Math.min(devicePixelRatio,1.65)
-  w=canvas.clientWidth;h=canvas.clientHeight
-  canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr)
+ const first=lanes(firstFloor),upper=lanes(terrace)
+ function sample(track,d){
+  let i=1
+  while(i<track.lengths.length-1&&track.lengths[i]<d)i++
+  const a=track.points[i-1],b=track.points[i]
+  point.copy(a).lerp(b,(d-track.lengths[i-1])/(track.lengths[i]-track.lengths[i-1]||1))
+  return Math.atan2(b.x-a.x,b.y-a.y)
  }
- function paint(now){
-  if(reduced.matches)now=0
-  const {scale:s,angle,tilt,level}=view
-  ctx.clearRect(0,0,w,h)
-  if(s<.8||Math.hypot(view.x,view.z)>110+Math.max(w,h)/s)return
-  const cx=render.project(0,0)[0],cy=render.project(0,0)[1],k=Math.sin(tilt),dy=Math.cos(tilt)
-  const size=Math.max(1.4,s*1.6)
-  const height=s*(1.72*dy+.64*k)
-  const phase=Math.floor(now/305)
-  const upperY=({'0':0.2,'0.5':4.75,'1':9.5,'1.5':14.5,'2':20,'3':29,roof:33})[level]??33
-  function draw(x,y,id){
-   if(x<0||x>w||y<0||y>h+height)return
-   ctx.drawImage(sprites[id+((phase+id)%2)*6],x-size*.48,y-height*.91,size,height)
+ function transform(batch,i,x,y,z,heading,pitch=0,scale=1){
+  dummy.position.set(x,y,z)
+  dummy.rotation.set(pitch,heading,0,'YXZ')
+  dummy.scale.setScalar(scale)
+  dummy.updateMatrix()
+  batch.setMatrixAt(i,dummy.matrix)
+ }
+ let lastKey,lastFrame
+ function update({level,scale,visible,time}){
+  const supported=['','0','1','2','roof'].includes(level)
+  group.visible=visible&&supported&&scale>.62
+  if(!group.visible)return false
+  const frame=Math.floor(time/50),count=scale>1.35?520:320
+  const key=level+':'+count
+  if(lastKey===key&&lastFrame===frame)return true
+  lastKey=key;lastFrame=frame
+  const track=level==='1'?first:upper
+  const deck=level==='1'?9.5:level==='2'?20:level==='roof'?21.2:.04
+  for(let i=0;i<count;i++){
+   let x,z,heading,y=deck
+   if(!level&&i>=count-55&&prayer.length){
+    const person=prayer[(i-(count-55))%prayer.length]
+    heading=Math.atan2(-person.x,-person.z)
+    transform(body,i,person.x,.31,person.z,heading,-.79,.69)
+    transform(head,i,person.x+.23*Math.sin(heading),.41,person.z+.23*Math.cos(heading),heading,0,.8)
+    for(let side=0;side<2;side++)
+     transform(leg,i*2+side,person.x,.08,person.z,heading,Math.PI/2,.66)
+    continue
+   }
+   if(level==='0'||!level&&i<Math.min(count,courtyard.length)){
+    const row=courtyard[i%courtyard.length]
+    const angle=row.angle+time*.001*row.speed/row.radius
+    x=Math.sin(angle)*row.radius;z=Math.cos(angle)*row.radius
+    heading=Math.PI/2-angle
+   }else{
+    const lane=i%5-2
+    const d=(i*.61803398875)%1*track.total
+    heading=sample(track,(d+time*.00086)%track.total)
+    x=point.x+Math.cos(heading)*lane*.51
+    z=point.y-Math.sin(heading)*lane*.51
+    if(!level||level==='0')y=21.2
+   }
+   const stride=Math.sin(time*.009+i*1.7)*.37
+   transform(body,i,x,y+.86,z,heading,0,.91+i%7*.025)
+   transform(head,i,x,y+1.43,z,heading)
+   for(let side=0;side<2;side++){
+    const offset=(side-.5)*.19
+    transform(leg,i*2+side,x+Math.cos(heading)*offset,y+.26,z-Math.sin(heading)*offset,heading,side?stride:-stride)
+   }
   }
-  if(level&&level!=='0')return
-  for(const p of pilgrims){
-   const a=p.a+now*.001*p.rate-angle
-   const x=s*p.r*Math.sin(a),z=s*p.r*Math.cos(a)
-   if(!p.upper&&z<0&&Math.abs(x)<7*s&&z*k>-15*s*dy)continue
-   draw(cx+x,cy+z*k-(p.upper?upperY*s*dy:0),p.style)
+  for(const batch of [body,head,leg]){
+   batch.count=batch===leg?count*2:count
+   batch.instanceMatrix.needsUpdate=true
   }
-  for(const p of gathering){
-   const [x,y]=render.project(p.x,p.z+.1*Math.sin(now/950+p.style))
-   if(y>=cy||Math.abs(x-cx)>6*s)draw(x,y,p.style)
-  }
+  return true
  }
- function loop(now){
-  if(!reduced.matches&&!document.hidden&&now-lastTime>=32){paint(now);lastTime=now}
-  raf=requestAnimationFrame(loop)
- }
- function update(v,r){
-  view=v;render=r
-  if(v.tilt>=1.57||v.scale<.8||Math.hypot(v.x,v.z)>160+Math.max(w,h)/v.scale){
-   cancelAnimationFrame(raf);raf=null;ctx.clearRect(0,0,w,h);return
-  }
-  paint(performance.now());lastTime=performance.now()
-  if(!raf&&!reduced.matches)raf=requestAnimationFrame(loop)
- }
- function stop(){cancelAnimationFrame(raf);raf=null;ctx.clearRect(0,0,w||0,h||0)}
- return {resize,update,stop}
+ return {update}
 }
