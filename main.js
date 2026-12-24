@@ -3,12 +3,14 @@ import '@fontsource-variable/noto-sans-arabic'
 import './style.css'
 import './mobile.css'
 import {cachedView} from './fallback.js'
+import {createLabels} from './labels.js'
 import {makeScene,roofElevation} from './scene.js'
 import {makePlan} from './plan.js'
 import {installGestures} from './gestures.js'
 import {walk} from './geo/walking.js'
 import {ic} from './icons.js'
-import {createLocation} from './location.js'
+import {createLocation,freshFix} from './location.js'
+import {routeProgress,createDeviation,nextBend} from './geo/progress.js'
 import {categories as C,types,quick,levels,levelName,project,unproject,inside,distance,format,locate,index,records,hero,popular,notes,matches,bearing,K,A,M,S} from './directory.js'
 
 const $=s=>document.querySelector(s),aside=$('aside'),dialog=$('dialog'),map=$('#map')
@@ -19,8 +21,11 @@ const params=new URLSearchParams(location.search)
 function get(key,def){try{return JSON.parse(localStorage.getItem('hm-'+key))??def}catch{return def}}
 function set(key,v){try{localStorage.setItem('hm-'+key,JSON.stringify(v));return true}catch{return false}}
 let ar=(params.get('lang')||get('language','en'))==='ar'
+let night=get('night',false),simulation=false,crowd=null,crowdCanvas
 let mode='home',selected=null,cat='',query='',expanded=false,layer='',is3=true,level='',access=false
 let starting=null,path=null,avoid=false,returnTo='home',prior='home',selectionMode=''
+let progress=null
+const deviation=createDeviation()
 const saved=new Set(get('saved',[])),enabled=new Set(types)
 let parking=get('parking',null),fix=null,follow=false,waitForStart=false
 if(parking)parking=locate({...parking,id:'car',en:'My parking spot',ar:'مكان سيارتي',kind:'parking',levels:[]})
@@ -154,19 +159,25 @@ function shell(){
  document.body.dataset.view=mode
  document.body.classList.toggle('expanded',expanded)
  document.documentElement.style.setProperty('--sheet',aside.offsetHeight+'px')
+ measureBlocked()
 }
 function routeHTML(){
  const line=(act,p,icon)=>btn(act,ic(icon,17)+'<span>'+poiName(p)+'</span>'+ic('ChevronDown',16),'','routePoint')
  const gaps=path?.gaps||[]
  const gapInfo=Math.max(...gaps)>1?t(' Unmapped gaps at the ends total ',' مجموع الفجوات عند الطرفين ')+measure(gaps[0]+gaps[1])+'.':''
  const routeInfo=path?'<strong>'+measure(path.length)+'</strong> '+(path.stairs?t('· Includes stairs','· يشمل درجاً'):t('· Mapped paths','· ممرات مرسومة')):'<strong>'+measure(distance(starting,selected))+'</strong> '+t('· Straight-line distance','· مسافة مباشرة')
+ const bend=path&&progress&&freshFix(fix)&&fix.accuracy<=35?nextBend(path.points,progress):null
+ const instruction=bend?'<p class="inline-note">'+(bend.direction==='left'?t('Path bends left in ','ينحني المسار يساراً بعد '):t('Path bends right in ','ينحني المسار يميناً بعد '))+measure(bend.distance)+'</p>':''
  const safety=path?t('Preview only. Check access and closures with staff.','للمعاينة فقط. تحقق مع الموظفين من المداخل والإغلاقات.')+gapInfo:t('No connected path found. Follow official signs or ask staff.','لا يوجد مسار متصل على الخريطة. اتبع اللوحات أو اسأل الموظفين.')
  return `<h2 class="heading">${back()}${t('Route preview','معاينة المسار')}${close()}</h2><div class="scroll details">
  <div class="endpoints"><div>${line('changeStart',starting,'CircleDot')}${line('changeEnd',selected,'MapPin')}</div>${tool('swap','ArrowUpDown','Swap places','تبديل الأماكن','','19')}</div>
  <div class="routeInfo">${routeInfo}</div>
+ ${instruction}
+ ${starting?.id==='gps'?'<p class="inline-note">'+(progress&&freshFix(fix)&&fix.accuracy<=35?t('Mapped distance remaining ','المسافة المتبقية على المسار ')+measure(progress.remaining):t('Waiting for a recent accurate position.','بانتظار موقع حديث ودقيق.'))+'</p>':''}
  ${btn('avoid','<i>'+(avoid?ic('Check',15):'')+'</i>'+t('Avoid stairs','تجنّب الدرج'),'',avoid?'avoid checked':'avoid')}
  <p class="warning">${ic('Info',18)}${safety}</p>
- ${path?btn('fly',ic('Navigation',18)+t('Preview path','استعراض المسار'),'','primary'):btn('changeStart',t('Change starting point','تغيير نقطة الانطلاق'),'','secondary')}
+ ${path&&starting?.id==='gps'?btn('followRoute',ic('LocateFixed',18)+t('Follow route','تتبّع المسار'),'','secondary'):''}
+ ${path?btn('fly',ic('Navigation',18)+t('Preview path','استعراض المسار'),'','primary'):`<a class="secondary" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&amp;route=%3B${encodeURIComponent(selected.lat+','+selected.lon)}">${t('Open external walking directions','فتح اتجاهات المشي الخارجية')}</a>`+btn('changeStart',t('Change starting point','تغيير نقطة الانطلاق'),'','secondary')}
  </div>`
 }
 function gpsHTML(){
@@ -175,6 +186,7 @@ function gpsHTML(){
   denied:t('Location is blocked. Allow it in your browser’s site settings or choose a point on the map.','الوصول للموقع محظور. اسمح به في إعدادات الموقع في المتصفح أو حدّد نقطة على الخريطة.'),
   unavailable:t('Location is unavailable. Enable device location and use a secure browser connection.','تعذر تحديد الموقع. فعّل خدمات الموقع واستخدم اتصالاً آمناً.'),
   timeout:t('No recent position. Move to an open area if safe and try again.','لا يوجد موقع حديث. حاول مرة أخرى في مكان مفتوح إن أمكن.'),
+  stale:t('Position is no longer recent. Waiting for a new fix.','لم يعد الموقع حديثاً. بانتظار تحديد جديد.'),
   idle:t('Use your phone’s location to see your position on the map.','استخدم موقع هاتفك لرؤية مكانك على الخريطة.')
  }
  if(!fix)return '<p>'+status[gps.status]+'</p>'+btn(gps.status==='searching'?'stopGps':'locate',gps.status==='searching'?t('Cancel','إلغاء'):t('Try again','حاول مجدداً'),'','primary')+btn('dropStart',t('Pick a starting point','حدّد نقطة الانطلاق'),'','secondary')
@@ -184,10 +196,27 @@ function gpsHTML(){
  <div class="startActions">${covered?btn('park',ic('CarFront',18)+t('Save parking','حفظ الموقف')):''}${btn('stopGps',ic('LocateOff',18)+t('Stop location','إيقاف التتبع'))}</div>`
 }
 function onLocation(){
- fix=gps.fix?locate(gps.fix):null
+ fix=freshFix(gps.fix)?locate(gps.fix):null
+ if(mode==='route'&&starting?.id==='gps'){
+  if(fix&&inside(fix)&&fix.accuracy<=35&&!path){
+   starting=fix
+   path=walk(starting,selected,{stepFree:avoid})
+   progress=path?routeProgress(path.points,fix):null
+  }else if(fix&&inside(fix)&&fix.accuracy<=35&&path){
+   progress=routeProgress(path.points,fix)
+   if(deviation.update(progress,fix)){
+    starting=fix
+    path=walk(starting,selected,{stepFree:avoid})
+    progress=path?routeProgress(path.points,fix):null
+    toast(path?t('Route updated.','تم تحديث المسار.'):t('No connected mapped path from your position.','لا يوجد مسار مرسوم متصل من موقعك.'))
+    panel()
+   }
+  }else{progress=null;deviation.reset()}
+  panel()
+ }
  if(!fix||!inside(fix)){
   follow=false
-  if(starting?.id==='gps'){starting=null;path=null;if(mode==='route')mode='start'}
+  if(starting?.id==='gps'&&mode!=='route'){starting=null;path=null}
   if(mode==='gps'){panel();tools()}
   else if(gps.status!=='idle')toast(t('Location unavailable on this map.','الموقع غير متاح على الخريطة.'))
   tools();pins();draw();return
@@ -205,13 +234,13 @@ function centerGps(){
  const first=!follow
  follow=true
  if(mode==='gps'){mode='home';expanded=false;panel()}
- is3=false;tools();pins()
- move({x:fix.x,z:fix.z,zoom:first?Math.min(2.1,Math.max(.45,80/fix.accuracy)):view.zoom,tilt:topTilt,angle:first?0:target.angle},first?360:180)
+ tools();pins()
+ move({x:fix.x,z:fix.z,zoom:first?Math.min(2.1,Math.max(.45,80/Math.max(1,fix.accuracy))):view.zoom},first?360:180)
 }
 function whereAmI(origin=false){
  waitForStart=origin
  mode='gps';expanded=false;layer='';follow=false;panel();tools()
- if(fix){
+ if(fix&&freshFix(fix)){
    if(origin&&inside(fix)&&fix.accuracy>35){waitForStart=false;toast(t("Low GPS accuracy. Choose a known gate instead.","دقة الموقع منخفضة. اختر باباً معروفاً."));chooseStart()}else if(origin&&inside(fix)){starting=fix;route()}
    else if(inside(fix))centerGps()
    return
@@ -225,6 +254,7 @@ function saveCar(p){
  returnTo='saved';pick(parking)
 }
 function tools(){
+ document.body.dataset.night=String(night)
  const tracking=Boolean(fix&&inside(fix))
  $('#tools').innerHTML=`<div class="compass">${btn('north','<b>N</b><i></i>',t('Face north','اتجاه الشمال'))}</div>
  <div class="group rot">${tool('left','RotateCcw','Rotate left','تدوير لليسار')}${tool('right','RotateCw','Rotate right','تدوير لليمين')}</div>
@@ -232,16 +262,33 @@ function tools(){
  <div class="group locate ${tracking?'live':''}">${tool('locate','LocateFixed','My location','موقعي')}</div>`
  $('#bottom').innerHTML=`<div class="switch" dir="ltr">${btn('2d',ic('Map',17)+'2D','',is3?'':'on')}${btn('3d',ic('Box',17)+'3D','',is3?'on':'')}</div>
  <div class="layers">${btn('floors',ic('Layers3',18)+levelTitle()+ic('ChevronDown',15))}
+ ${tool('night',night?'Sun':'Moon',night?'Day mode':'Night mode',night?'الوضع النهاري':'الوضع الليلي')}
  ${tool('layers','ListFilter','Map layers','طبقات الخريطة')}
  </div>`
- $('#notice').innerHTML=tracking?btn('gpsInfo','<i></i>'+t('Location','موقعي')+' ±'+measure(fix.accuracy),'','gpsBadge'):btn('help',ic('Info',14)+t('Map guide','دليل الخريطة'))
+ $('#notice').innerHTML=tracking?btn('gpsInfo','<i></i>'+t('Location','موقعي')+' ±'+measure(fix.accuracy),'','gpsBadge'):btn('help',ic('Info',14)+(is3?t('Illustrated 3D','عرض ثلاثي الأبعاد توضيحي'):t('Map guide','دليل الخريطة')))
+ if(simulation)$('#notice').insertAdjacentHTML('beforeend','<span id="simNotice">'+t('Tawaf simulation · not live','محاكاة الطواف · ليست مباشرة')+'</span>')
+ measureBlocked()
 }
 function chooser(type){
  layer=type
  const floors=type==='floors'
  dialog.innerHTML=`<h2>${floors?t('Filter by level','تصفية حسب الدور'):t('Map layers','طبقات الخريطة')}${tool('dismiss','X','Close','إغلاق','close')}</h2><div class="options">${floors?['',...levels].map(v=>btn('floor:'+v,levelName(v,t)+'<i>'+(v===level?ic('Check',16):'')+'</i>','',v===level?'checked':'')).join(''):
- types.map(k=>btn('toggle:'+k,ic(C[k][2],20)+group(k)+'<i>'+(enabled.has(k)?ic('Check',16):'')+'</i>','',enabled.has(k)?'checked':'')).join('')}</div>${floors?'<p>'+t('Only places with mapped levels appear when a level is selected.','عند تحديد دور تظهر فقط الأماكن المسجلة لهذا الدور.')+'</p>':btn('showLayers',t('Show all','عرض الكل'),'','secondary')}`
+ types.map(k=>btn('toggle:'+k,ic(C[k][2],20)+group(k)+'<i>'+(enabled.has(k)?ic('Check',16):'')+'</i>','',enabled.has(k)?'checked':'')).join('')}</div>${floors?'<p>'+t('Cutaways are schematic. Only places with mapped levels appear.','المقاطع توضيحية. تظهر الأماكن المسجلة لهذا الدور فقط.')+'</p>':btn('simulation',ic('Footprints',18)+t(simulation?'Hide tawaf simulation':'Show tawaf simulation',simulation?'إخفاء محاكاة الطواف':'عرض محاكاة الطواف'),'','secondary')+btn('showLayers',t('Show all','عرض الكل'),'','secondary')}`
  if(!dialog.open)dialog.showModal()
+}
+async function toggleSimulation(){
+ simulation=!simulation
+ if(!simulation){crowd?.stop();if(crowdCanvas)crowdCanvas.hidden=true}
+ else{
+  if(!crowd){
+   const {makeCrowd}=await import('./crowd.js')
+   crowdCanvas=document.createElement('canvas')
+   crowdCanvas.id='simulation';map.insertBefore(crowdCanvas,pinLayer)
+   crowd=makeCrowd(crowdCanvas);crowd.resize()
+  }
+  crowdCanvas.hidden=false
+ }
+ tools();dialog.close();requestDraw()
 }
 function help(){
  dialog.innerHTML=`<h2>${t('Map guide','دليل الخريطة')}${tool('dismiss','X','Close','إغلاق','close')}</h2>
@@ -253,7 +300,8 @@ function help(){
  dialog.showModal()
 }
 const pinLayer=$('#markers')
-let pinItems=[]
+let pinItems=[],blocked=[]
+const labels=createLabels(pinLayer,()=>requestDraw())
 function pins(){
  let items=[]
  if(mode==='detail')items=[selected]
@@ -261,29 +309,29 @@ function pins(){
  else if(mode==='drop')items=[]
  else if(['list','start','destination','saved'].includes(mode))items=results()
  else {
-  let homeIds=hero.map(places).filter(Boolean)
-  const rest=records.filter(p=>!hero.includes(p.id)&&!['stairs','gate','landmark'].includes(p.kind))
-  items=[...homeIds,...rest,...records.filter(p=>!hero.includes(p.id)&&!rest.includes(p))].filter(p=>enabled.has(p.kind)&&(!level||p.levels.includes(level)))
+  const homeIds=hero.map(places).filter(Boolean)
+  const rest=records.filter(p=>!hero.includes(p.id))
+  items=[...homeIds,...rest].filter(p=>enabled.has(p.kind)&&(!level||p.levels.includes(level)))
   if(parking)items.unshift(parking)
  }
  if(fix&&inside(fix)&&!items.some(p=>p.id==='gps'))items.unshift(fix)
- const named=new Set([K,A,S,'n4318154228','n4318154227','n3210622327','n4589923995','n4589923996','car'])
  const keep=new Set()
- pinItems=items.filter(p=>p&&!keep.has(p.id)&&keep.add(p.id)).map(p=>{
-   const label=p.id==='gps'||named.has(p.id)||mode==='route'||mode==='detail'||p.id==='n5875608247'
-   const kaaba=p.id===K
-   const tone=C[p.kind]?.[3]||'#13755f'
-   const text=p.id===S?t('Safa & Marwah','الصفا والمروة'):poiName(p)
-   const html=p.id==='gps'?btn('gpsInfo','<i></i>',label?t('My location','موقعي'):'','here'):btn('pick:'+p.id,`<i style="--tone:${tone}">${ic(iconFor(p),18)}</i>${label?'<span>'+text+'</span>':''}`,label?text:poiName(p)+' · '+subtitle(p).replace(/<[^>]*>/g,''),'pin '+(label?'named ':'')+(kaaba?'kaaba ':'')+(p.id===selected?.id?'dest ':'')+p.kind)
-   const y=kaaba?15:p.id==='gps'?0:p.id===M?3:(p.roof??=roofElevation(p.x,p.z))
-   return {p,html,y,label,priority:hero.includes(p.id)||saved.has(p.id)||p.id==='car'}
- })
- pinLayer.innerHTML=pinItems.map(v=>v.html).join('')+(mode==='drop'?'<div class="dropping">'+ic('MapPin',42)+'</div>':'')
- pinItems.forEach((it,i)=>{it.el=pinLayer.children[i];it.el.style.visibility='hidden'})
- measurePins()
+ pinItems=items.filter(p=>p&&!keep.has(p.id)&&keep.add(p.id)).map(p=>({
+  p,icon:iconFor(p),text:label(p),
+  y:p.id===K?15:p.id==='gps'?0:p.id===M?3:(p.roof??=roofElevation(p.x,p.z)),
+  priority:hero.includes(p.id)||saved.has(p.id)||p.id==='car'
+ }))
+ if(mode==='drop'&&!$('.dropping'))pinLayer.insertAdjacentHTML('beforeend','<div class="dropping">'+ic('MapPin',42)+'</div>')
+ if(mode!=='drop')$('.dropping')?.remove()
 }
-function measurePins(){
- for(const item of pinItems){item.w=item.el.offsetWidth;item.h=item.el.offsetHeight}
+function measureBlocked(){
+ const origin=map.getBoundingClientRect()
+ blocked=['aside','#tools','#bottom','#notice','#credits'].flatMap(sel=>{
+  const el=$(sel)
+  if(!el||!el.getClientRects().length)return []
+  const r=el.getBoundingClientRect()
+  return [{x:r.left-origin.left,y:r.top-origin.top,w:r.width,h:r.height}]
+ })
 }
 function mapEngine(){
  const gpu=document.createElement('canvas')
@@ -305,78 +353,57 @@ function dimensions(){
  const area=w-side,visible=mobile()?Math.max(100,h-aside.offsetHeight):h
  return {cx:w/2+(ar?-1:1)*side*.46,cy:visible*.52,scale:Math.min(area/(mobile()?212:344),visible/255)*view.zoom,area,visible}
 }
-function draw(markersOnly=false){
+let queued=0,qualityTimer
+function requestDraw(){
+ if(!queued)queued=requestAnimationFrame(()=>{queued=0;draw()})
+}
+function draw(){
  const d=dimensions(),flat=view.tilt>=1.57
  render=flat?plan:world
- if(!markersOnly){
-  flatCanvas.style.visibility=flat?'visible':'hidden'
-  canvas.style.opacity=flat?'0':'1'
-  if(flat)plan.draw({...view,...d,ar,level})
-  else world.draw({...view,...d})
- }
+ flatCanvas.style.visibility=flat?'visible':'hidden'
+ canvas.style.opacity=flat?'0':'1'
+ if(flat)plan.draw({...view,...d,ar,level,night})
+ else world.draw({...view,...d,night,level,interactive:performance.now()<interactiveUntil})
  $('.compass button').style.transform='rotate('+view.angle+'rad)'
- const safe=mobile()?0:aside.offsetWidth+parseFloat(getComputedStyle(aside)[ar?'right':'left'])+3
- const limit=$('#tools').offsetHeight+22
- const positions=[]
- const detailed=mode==='home'||mode==='gps'
- const narrow=mobile(),height=canvas.clientHeight,width=innerWidth
- const pad=narrow?13:18
- const maxCount=narrow?12:27
- const chosen=selected?.id
- const hide=el=>{if(el.style.visibility!=='hidden')el.style.visibility='hidden'}
- let lastCategory=Object.create(null)
- for(const {el,p,w,h,y:roof,priority} of pinItems){
-   const user=p.id==='gps'
-   if(detailed&&!priority&&!user&&(!level&&d.scale<3.8&&Math.hypot(view.x,view.z)<57||positions.length>=maxCount||lastCategory[p.kind]>=5)){hide(el);continue}
-   let [x,y]=render.project(p.x,p.z,flat?0:roof)
-   if(p.id===K)y-=Math.max(8,d.scale*5*Math.sin(view.tilt))
-   const half=w/2
-   const side=y-h<limit?(narrow?60:86):7
-   const px=user?y+10:y
-   const over=x-half<(ar?side:safe)||x+half>width-(ar?safe:side)||px-h<0||px>d.visible-6
-   const collides=positions.some(b=>Math.abs(x-b.x)<half+b.half+pad&&px>b.y-b.h-pad&&px-h<b.y+pad)
-   if((over||collides)&&!user){hide(el);continue}
-   if(!user&&positions.length>maxCount+8){hide(el);continue}
-   positions.push({x,y:px,half,h})
-   if(el.style.visibility!=='visible')el.style.visibility='visible'
-   el.style.left=x.toFixed(1)+'px';el.style.top=y.toFixed(1)+'px'
-   lastCategory[p.kind]=(lastCategory[p.kind]||0)+1
- }
+ if(simulation&&crowd){if(flat)crowd.stop();else crowd.update({...view,...d,level},render)}
+ labels.paint(pinItems,render,{scale:d.scale,visible:d.visible,night,ar,small:mobile(),mode,flat,blocked,level})
  if(mode==='drop'){
-  $('.dropping').style.left=d.cx+'px'
-  $('.dropping').style.top=d.cy+'px'
+  $('.dropping').style.left=d.cx+'px';$('.dropping').style.top=d.cy+'px'
  }
  const circle=$('#accuracy')
- circle.hidden=!(flat&&fix&&inside(fix))
+ circle.hidden=!(fix&&inside(fix))
  if(!circle.hidden){
-  const [x,y]=plan.project(fix.x,fix.z)
-  circle.style.cssText='left:'+x+'px;top:'+y+'px;width:'+Math.min(5000,fix.accuracy*d.scale*2)+'px'
+  const [x,y]=render.project(fix.x,fix.z)
+  const diameter=Math.min(5000,fix.accuracy*d.scale*2)
+  circle.style.cssText='left:'+x+'px;top:'+y+'px;width:'+diameter+'px;height:'+diameter*(flat?1:Math.sin(view.tilt))+'px;aspect-ratio:auto'
  }
  const line=$('#route')
  if(mode==='route'&&path){
    if(!line.firstChild)line.innerHTML='<polyline stroke="white" stroke-width="9"/><polyline stroke="#067961" stroke-width="6"/><polyline class="dashes" stroke="white" stroke-width="2.5"/>'
    const pts=path.points.map(pt=>render.project(...project(...pt)).map(n=>n.toFixed(1))).join(' ')
    for(const part of line.children)part.setAttribute('points',pts)
- }else line.replaceChildren()
- const n=[1,2,5,10,20,50,100,200,500,1000].find(m=>m*d.scale>42)||1000
+ }else if(line.firstChild)line.replaceChildren()
+ const n=[1,2,5,10,20,50,100,200,500,1000,2000].find(m=>m*d.scale>42)||2000
  $('#scale').style.width=Math.round(n*d.scale)+'px'
  $('#scale').textContent=measure(n)
 }
-canvas.addEventListener('projection',()=>{if(render===world)draw(true)})
+canvas.addEventListener('projection',requestDraw)
+let interactiveUntil=0
 function move(change={},duration=480){
  cancelAnimationFrame(frame);clearTimeout(flight)
  const start={...view},time=performance.now()
  Object.assign(target,change)
- if(world.fallback&&is3&&change.angle!==undefined&&change.angle!==heading){is3=false;target.tilt=topTilt;tools()}
- if(world.fallback&&is3)target.angle=heading
  target.zoom=Math.min(7,Math.max(.21,target.zoom))
- target.x=Math.min(1210,Math.max(-1155,target.x));target.z=Math.min(940,Math.max(-1045,target.z))
- if(is3&&(Math.hypot(target.x,target.z)>460||target.zoom<.48)){
-    is3=false;target.tilt=topTilt;tools()
+ target.x=Math.min(1450,Math.max(-3750,target.x));target.z=Math.min(2500,Math.max(-6400,target.z))
+ interactiveUntil=time+Math.max(duration,140)
+ clearTimeout(qualityTimer)
+ qualityTimer=setTimeout(requestDraw,Math.max(duration,140)+25)
+ if(!duration||reduced.matches){
+  Object.assign(view,target);requestDraw();return
  }
  function tick(now){
    const u=Math.min(1,Math.max(0,(now-time)/duration))
-   const f=!duration||reduced.matches?1:1-Math.pow(1-u,3)
+   const f=1-Math.pow(1-u,3)
    for(const k in view)view[k]=f===1?target[k]:start[k]+(target[k]-start[k])*f
    draw()
    if(f<1)frame=requestAnimationFrame(tick)
@@ -407,15 +434,14 @@ function reset(){
 function focus(){
  follow=false
  const p=selected
- if(Math.hypot(p.x,p.z)>275||['parking','escalator','elevator','stairs','restroom','medical'].includes(p.kind)||p.id==='drop'){
-  is3=false;tools()
- }
+
  const close=p.id===K||p.id===M||p.id==='n1199442721'
  const zoom=close?(mobile()?3.35:3.5):p.id===S?.92:1.74
  const zOffset=close&&is3?-4:0
  move({x:p.x+zOffset*Math.sin(target.angle),z:p.z+zOffset*Math.cos(target.angle),zoom,tilt:is3?.77:topTilt,angle:is3?target.angle:0},610)
 }
 function fit(items){
+ is3=false;tools()
  if(!items.length)return move(base())
  const xs=items.map(p=>p.x),zs=items.map(p=>p.z)
  const x1=Math.min(...xs),x2=Math.max(...xs),z1=Math.min(...zs),z2=Math.max(...zs)
@@ -425,7 +451,7 @@ function fit(items){
 }
 function list(kind='',next='list'){
  follow=false;mode=next;cat=kind;query='';expanded=true;access=false
- if(kind){is3=false;level=''}
+ if(kind){level=''}
  refresh()
  if(kind)fit(results())
 }
@@ -451,8 +477,16 @@ function chooseStart(){
 function route(){
  if(!starting)return chooseStart()
  if(!selected)return list('','destination')
+ if(starting.id==='gps'){
+  if(!freshFix(fix)||fix.accuracy>35){
+   toast(t('A recent accurate position is required.','يلزم موقع حديث ودقيق.'));return chooseStart()
+  }
+  starting=fix
+ }
  if(starting.id===selected.id){toast(t('Choose two different places.','اختر مكانين مختلفين.'));return chooseStart()}
  path=walk(starting,selected,{stepFree:avoid})
+ deviation.reset()
+ progress=starting.id==='gps'&&freshFix(fix)&&path?routeProgress(path.points,fix):null
  mode='route';expanded=follow=is3=false
  refresh()
  fit([starting,selected,...(path?.points||[]).map(pt=>{const [x,z]=project(...pt);return {x,z}})])
@@ -499,7 +533,7 @@ function searchUpdate(){
  if($('.count'))$('.count').textContent=list.length
  pins()
  if(list.length&&(cat||query||access||level)){
-   is3=false;tools();fit(list.slice(0,60))
+   tools();fit(list.slice(0,60))
  }else draw()
 }
 function bookmark(){
@@ -544,6 +578,7 @@ function action(act){
  case 'changeEnd':prior=mode;list('','destination');break
  case 'avoid':avoid=!avoid;route();break
  case 'swap': [starting,selected]=[selected,starting];route();break
+ case 'followRoute':if(fix&&inside(fix)&&freshFix(fix)){follow=true;centerGps()}break
  case 'fly':fly();break
  case 'dropCar':case 'dropStart':
   selectionMode=a==='dropCar'?'park':'start';mode='drop';expanded=follow=is3=false;refresh();move({angle:0,tilt:topTilt});break
@@ -563,11 +598,16 @@ function action(act){
  case 'dismiss':dialog.close();break
  case 'full':if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();break
  case 'expand':expanded=!expanded;panel();draw();break
+ case 'simulation':toggleSimulation();break
+ case 'night':night=!night;set('night',night);tools();requestDraw();break
  case 'layers':case 'floors':chooser(a);break
  case 'floor':
-  dialog.close();level=v;is3=false
-  if(!['list','start','destination'].includes(mode)){home();level=v;refresh();move(base())}
-  else{refresh();searchUpdate()}break
+  dialog.close();level=v
+  if(!['list','start','destination'].includes(mode)){
+   const chosen=level
+   home();level=chosen;is3=true;refresh()
+   move({...base(),zoom:mobile()?1.35:1.5})
+  }else{refresh();searchUpdate()}break
  case 'toggle':if(enabled.has(v))enabled.delete(v);else enabled.add(v)
   chooser('layers');pins();draw();break
  case 'showLayers':types.forEach(k=>enabled.add(k));pins();draw();dialog.close();break
@@ -577,7 +617,7 @@ function action(act){
  case 'left':case 'right':move({angle:target.angle+(a==='left'?1:-1)*Math.PI/6});break
  case '3d':case '2d':
   follow=false;is3=a==='3d';tools()
-  move(is3&&(Math.hypot(view.x,view.z)>460||view.zoom<.48)?base():{tilt:base().tilt,angle:base().angle});break
+  move({tilt:is3?.77:topTilt,angle:is3?target.angle:0});break
  }
 }
 document.addEventListener('click',e=>{
@@ -613,15 +653,14 @@ aside.addEventListener('touchend',e=>{
 })
 document.addEventListener('fullscreenchange',header)
 installGestures({canvas,view,target,dimensions,move,zoom,reduced,cached:world.cached,zoomRange:[.21,7],
- onStart(){follow=false;if(expanded&&mobile()){expanded=false;panel();draw()}},
+ onStart(){follow=false},
  onTilt(angle){if(is3!==(angle<1.57)){is3=angle<1.57;tools()}},
  onTap(x,y){
-  if(mode!=='home')return
-  const [cx,cy]=render.project(0,0,7)
-  if(Math.hypot(x-cx,y-cy)<Math.max(22,dimensions().scale*8))pick(index[K])
+  const p=labels.hit(x,y)
+  if(p){if(p.id==='gps')action('gpsInfo');else pick(p)}
  }
 })
-function resize(){shell();world.resize();plan.resize();measurePins();draw()}
+function resize(){shell();world.resize();plan.resize();labels.resize();crowd?.resize();measureBlocked();draw()}
 flatCanvas.hidden=false
 header();panel();tools();pins();resize()
 window.onresize=resize

@@ -1,23 +1,47 @@
-# Haramain Maps
+# Haramain Maps guide
 
-Independent bilingual map for the area around Masjid al-Haram in Makkah. The 3D model and thumbnail images are illustrations. The 2D map, directory and walking network use a snapshot from OpenStreetMap contributors. See geo/README.md for attribution, licensing and the limitations of the geometry. The map is not an official navigation service.
+Haramain Maps is an independent bilingual map of Masjid al-Haram and parts of
+Makkah. It is not an official navigation service. Follow posted signs, staff
+instructions and current access restrictions.
 
-## Run or deploy
+## Explore
 
-Use Node 22.12+ or Node 24. Run npm ci and npm run dev. For deployment run npm run build and serve dist at the site root over HTTPS. Enable Brotli or gzip, cache hashed assets, allow browser location access on the site and use an index.html fallback for deep links. All geographic data, graphics and fonts are packaged locally. The download in Map guide covers the derivative map databases under the ODbL. Rebuild public/map-data.zip from geo/*.json and geo/README.md after any data updates.
+Search in English or Arabic, browse services and hotels, or select a map marker.
+Drag with one finger to pan. Pinch and twist with two fingers to zoom and rotate;
+move both fingers vertically to tilt. Double tap to zoom. Desktop supports the
+wheel and right drag. Use the controls to switch between 2D and 3D, change the
+schematic floor, toggle night lighting and filter markers.
 
-## Using the map
+The 3D scene is an illustration. Building footprints and mapped heights come
+from OpenStreetMap where available; unknown heights are flat. Architectural
+ornament, lighting and floor elevations are schematic. Cutaways do not represent
+surveyed floor plans. Marker levels are shown only where recorded. Hotel and
+building pins are representative points, not verified entrances.
 
-English is the first-visit default. Select العربية to switch. The lang query parameter accepts en or ar. Search by gate number or name in either language. Tap the handle on phones or swipe it up to open the full directory. The logo resets the camera. Zoom by pinching, double tapping, dragging after a double tap, or using the scroll wheel. Twist with two fingers to rotate and move them vertically to tilt. On desktop use right-drag. Graphics capabilities determine whether 3D renders live or uses cached views. The overhead map uses local vector geometry. Level filters select records with explicit mapped levels and cannot reconstruct missing indoor floor plans.
+The optional tawaf simulation is illustrative and is not live crowd information.
+It depicts a schematic ground stream only.
 
-Choose My location to request permission. The app does not transmit coordinates to a server. Live fixes stay in memory. A parking position is stored locally only when saved. Tap the accuracy badge to stop tracking. GPS can drift, especially indoors, and cannot establish which level a visitor is on. Positions outside the area are reported separately. A known gate or manual starting point can replace GPS.
+## Location and directions
 
-Select a destination and Directions. Route preview uses only connected mapped pedestrian ways and reports endpoint gaps. Without a connected path the app displays a direct distance only. Avoid stairs excludes mapped steps but cannot guarantee wheelchair access. The 16 parking records do not confirm accessible parking spaces. Always follow official signs, staff and crowd controls. Validate on site before public use.
+Request location using the locate control. The accuracy circle represents the
+device's horizontal uncertainty; GPS cannot determine your floor. The browser
+continues watching while tracking is enabled. Stop it from the location panel.
+Coordinates stay in memory; saved parking and bookmarks are stored locally.
 
-## Verification
+Choose a destination and Directions, then choose a start or use your location.
+The local planner follows connected mapped pedestrian ways, respecting recorded
+direction and level constraints. A route can stop short of a place: the panel
+reports unmapped endpoint gaps. Regional coverage is incomplete, and an external
+walking directions link is available when no connected local path is found.
+Following a GPS route displays progress and can reroute after repeated reliable
+off-route fixes. GPS errors can affect this behavior.
 
-Run node --test geo/walking.test.js scratch/gestures.test.js. With the local server running on port 3000, Python Playwright and Chromium installed at /usr/bin/chromium, use npm test and python scratch/gestures_flow.py. The tests use an emulated device and simulated location. Run python scratch/render.py to regenerate the fallback projections after changing scene.js.
+Avoid stairs excludes mapped steps; it does not certify wheelchair access.
+No live closures, elevator status, entrances or crowd controls are provided.
 
-## Reference review
+## Data and attribution
 
-Both English and Arabic F111 pages returned an unexpected error after retry in the test browser. The site root led to a CMS login. The original interactive scene, official indoor data, F111 location and gesture behavior could not be inspected. The implementation is independently built. No official meshes or live operational feeds are included.
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+The derivative databases are distributed under the
+[ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Download them from the
+map guide. See [geo/README.md](geo/README.md) for provenance and limits.

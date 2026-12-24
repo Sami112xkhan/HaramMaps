@@ -1,5 +1,6 @@
 import * as T from 'three'
 import features from './geo/features.json'
+import trees from './geo/trees.json'
 
 // Local east/south coordinates in metres, centered on the Kaaba.
 // Geometry derived from OpenStreetMap contributors (ODbL), see geo/ for provenance.
@@ -136,7 +137,7 @@ export function makeScene(canvas) {
  }
  section='ground'
  const ground=marble('#ebe7dd',81)
- flat(0,0,-.08,4400,4400,ground)
+ flat(0,0,-.08,16000,16000,ground)
  section='sacred'
  const marbleTile=marble('#fbf9f4',8)
  const marbleMat=new T.MeshPhongMaterial({map:marbleTile.map,specular:0xcbb99e,shininess:36})
@@ -234,13 +235,13 @@ export function makeScene(canvas) {
    if(!t.building||f.id==='r1472531'||f.id==='w103914569'||t['building:part'])continue
    const poly=ring(f.points),bounds=extent(poly)
    if(Math.hypot(bounds.x,bounds.z)>1200||poly.length<3)continue
-   const h=parseFloat(t.height)||parseInt(t['building:levels'])*3.2||(t.building==='hotel'?38:t.building==='roof'?5:8+17*random())
+   const h=parseFloat(t.height)||0
    // Compress skyscrapers so they do not occlude the site during rotation.
-   const height=h>65?65+Math.log2(h/65)*9:h
+   const height=h
    const paint=cityPalette[Math.floor(random()*cityPalette.length)]
-   solid(poly,(f.holes||[]).map(ring),0,height,paint,0xf8f3ea,true)
+   solid(poly,(f.holes||[]).map(ring),0,Math.max(.025,height),paint,0xf8f3ea,true)
    shade(bounds.x+4,bounds.z-4,bounds.w*1.6+14,bounds.d*1.6+14,.01)
-   if(Math.hypot(bounds.x,bounds.z)>600||bounds.w<12||bounds.d<12)continue
+   if(!height||Math.hypot(bounds.x,bounds.z)>600||bounds.w<12||bounds.d<12)continue
    if(inside(bounds.x,bounds.z,poly)){
      box(bounds.x,height+1,bounds.z,bounds.w*.31,2,bounds.d*.35,paint,0,false)
      box(bounds.x,height+2.5,bounds.z,bounds.w*.13,1,bounds.d*.19,0xece7df,0,false)
@@ -406,16 +407,6 @@ export function makeScene(canvas) {
   const {x,z}=extent(ring(f.points))
   tower(x,z,Math.max(Number(f.tags.height),Number(f.tags.min_height)))
  }
- // Gate pavilions at the main entrances.
- for(const [x,z,a] of [[-35.49,163.13,-.207],[34.38,-165.75,pi-.203],[-167.23,-35.4,-pi/2-.21],[-221.49,142.4,-.992],[-212.59,-318.13,pi+.59]]){
-   const s=sin(a),c=cos(a),h=z<-250?42:26
-   box(x,h*.5,z,29,h,9,stone,a)
-   facade(x+s*4.6,h*.435,z+c*4.6,a,26,h*.87,3)
-   box(x+s*4.5,h*.89,z+c*4.5,28,.61,1.55,edge,a)
-   box(x,h,z,30,1.3,10,ivory,a)
-   for(let j=-8;j<=8;j++)box(x+1.66*j*c+4*s,h+1.3,z-1.66*j*s+4*c,.92,1.33,1,ivory,a)
-   for(let j=0;j<5;j++)box(x+s*(5+j),.59-j*.14,z+c*(5+j),27,.32,2,ivory,a)
- }
  // Escalator lanes occupy the mapped center lines. Height is diagrammatic.
  function escalators(cutaway){
  const used=new Set()
@@ -451,7 +442,9 @@ export function makeScene(canvas) {
  for(let i=0;i<5;i++)for(let j=0;j<2;j++){let k=i*3+j;ix.push(k,k+3,k+1,k+1,k+3,k+4)}
  frond.setAttribute('position',new T.Float32BufferAttribute(verts,3));frond.setIndex(ix);frond.computeVertexNormals()
  const leaves=new T.MeshLambertMaterial({side:T.DoubleSide})
- for(const [x,z] of [[-152,220],[-120,225],[-90,210],[-63,198],[-30,200],[0,200],[33,188],[69,177],[107,155],[142,134],[181,92],[185,56],[190,20],[181,-27],[176,-58],[168,-95],[168,-130],[-267,108],[-279,71],[-275,30],[-268,-15]]){
+ for(const tree of trees){
+   const [x,z]=local(tree)
+   if(Math.hypot(x,z)>500)continue
    shade(x,z,20,20);cyl(x,.2,z,3.5,.5,ivory);cyl(x,.52,z,3.3,.24,0x99a66b);cyl(x,4,z,.42,8,0x967451)
    for(let k=0;k<12;k++){
      const b=k*tau/12+random()*.22
@@ -794,9 +787,16 @@ export function makeScene(canvas) {
   renderer.setPixelRatio(quality)
   renderer.setSize(width,height,false)
  }
+ let region
  function draw({x,z,angle,tilt,scale,cx,cy,night=false,level='',interactive=false}){
+  if(!region&&(Math.hypot(x,z)>380||scale<.7)){
+   region=import('./regional-scene.js').then(({addRegion})=>{
+    addRegion(scene)
+    canvas.dispatchEvent(new Event('projection'))
+   }).catch(console.error)
+  }
   const ratio=interactive?Math.min(1,quality):quality
-  if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio) 
+  if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio)
   lighting(!!night, String(level??''))
   updateReflection(angle,tilt)
   const unit=1/scale

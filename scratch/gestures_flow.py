@@ -2,7 +2,7 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+    browser=p.chromium.launch()
     page=browser.new_page(viewport={"width":390, "height":840},is_mobile=True,has_touch=True)
     errors=[]
     page.on("pageerror",lambda err:errors.append(str(err)))

@@ -1,6 +1,13 @@
+import {makePlan} from './plan.js'
 export function cachedView(canvas,canRender){
  const ctx=canvas.getContext('2d'),images={}
  let view,worker,last,pending=false,timer
+ // Project the vector plan onto the ground plane when the cached scene
+ // cannot cover the city. This preserves mapped streets on devices without GPU.
+ const ground=document.createElement('canvas')
+ let groundWidth=1,groundHeight=1
+ Object.defineProperties(ground,{clientWidth:{get:()=>groundWidth},clientHeight:{get:()=>groundHeight}})
+ const plan=makePlan(ground)
  function load(key){
   if(images[key])return
   const im=images[key]=new Image()
@@ -8,45 +15,6 @@ export function cachedView(canvas,canRender){
   im.src='/'+key+'.jpg'
  }
  load('model')
- // Match the six moving streams omitted from the static 3D render.
- const crowd=document.createElement('canvas')
- crowd.style.pointerEvents='none'
- canvas.after(crowd)
- const people=crowd.getContext('2d')
- const reduce=matchMedia('(prefers-reduced-motion: reduce)')
- const walkers=[]
- for(let i=0;i<6;i++){
-   const radius=16.65+i*2.07,n=Math.round(radius*2.41)
-   for(let j=0;j<n;j++)walkers.push({
-    r:radius+Math.random()*.68,a:(j+Math.random()*.55)*2*Math.PI/n,
-    speed:(.84+i*.03)/radius,dark:Math.random()<.22
-   })
- }
- let pendingFrame=0,previous=0
- function animate(now){
-  pendingFrame=0
-  const {scale:s,tilt,angle}=view
-  if(canvas.style.opacity==='0'||!canvas.isConnected||s<1||Math.hypot(view.x,view.z)>170){
-   people.clearRect(0,0,crowd.width,crowd.height);return
-  }
-  if(!reduce.matches)pendingFrame=requestAnimationFrame(animate)
-  if(now-previous<58&&now!==0)return
-  previous=now
-  people.clearRect(0,0,crowd.width,crowd.height)
-  const [cx,cy]=project(0,0)
-  for(const w of walkers){
-    const a=w.a+(reduce.matches?0:now*.001*w.speed)-angle
-    const x=cx+s*w.r*Math.sin(a),y=cy+s*w.r*Math.cos(a)*Math.sin(tilt)
-    if(y<cy&&Math.abs(x-cx)<s*7.2&&y>cy-15*s)continue
-    const height=s*1.35*Math.cos(tilt)
-    people.fillStyle='#47311933'
-    people.beginPath();people.ellipse(x+s*.34,y,s*.78,s*.23,-.37,0,2*Math.PI);people.fill()
-    people.fillStyle=w.dark?'#5a514c':'#d6cfc6'
-    people.beginPath();people.ellipse(x,y-height/2,s*.29,height/2+s*.16,0,0,2*Math.PI);people.fill()
-    people.fillStyle=w.dark?'#483e37':'#a37f60'
-    people.beginPath();people.arc(x,y-height,s*.185,0,2*Math.PI);people.fill()
-  }
- }
  function project(x,z,y=0){
   const a=view.angle,s=view.scale
   return [view.cx+((x-view.x)*Math.cos(a)-(z-view.z)*Math.sin(a))*s,
@@ -55,10 +23,24 @@ export function cachedView(canvas,canRender){
  function resize(){
   const dpr=Math.min(devicePixelRatio,1.75)
   canvas.width=canvas.clientWidth*dpr;canvas.height=canvas.clientHeight*dpr
-  ctx.scale(dpr,dpr);crowd.width=canvas.width;crowd.height=canvas.height;people.scale(dpr,dpr)
+  ctx.setTransform(dpr,0,0,dpr,0,0)
+  groundWidth=Math.ceil(canvas.clientWidth*1.5)
+  groundHeight=Math.ceil(canvas.clientHeight*2.5)
+  plan.resize()
  }
  function paint(){
   ctx.clearRect(0,0,canvas.width,canvas.height)
+  if(view&&(Math.hypot(view.x,view.z)>360||view.scale<.65)){
+   const ox=(groundWidth-canvas.clientWidth)/2
+   const k=Math.sin(view.tilt)
+   plan.draw({...view,cx:view.cx+ox,cy:groundHeight/2})
+   ctx.save()
+   ctx.translate(-ox,view.cy-k*groundHeight/2)
+   ctx.scale(1,k)
+   ctx.drawImage(ground,0,0,groundWidth,groundHeight)
+   ctx.restore()
+   return
+  }
   function layer(im,size,angle=1.31,x=0,z=0){
    if(!im?.width)return
    ctx.save();ctx.translate(...project(x,z))
@@ -86,7 +68,7 @@ export function cachedView(canvas,canRender){
   worker.postMessage({...view,tilt:.77,size:Math.max(canvas.clientWidth,canvas.clientHeight)*2/view.scale})
  }
  function draw(current){
-  view=current;cancelAnimationFrame(pendingFrame);animate(0)
+  view=current
   if(current.scale>4)load('kaaba')
   if(current.scale*640<canvas.clientWidth+Math.hypot(view.x,view.z)*2*current.scale||current.angle!==1.31)load('wide')
   paint();clearTimeout(timer);timer=setTimeout(request,130)

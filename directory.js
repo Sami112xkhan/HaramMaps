@@ -1,5 +1,7 @@
-import places from './geo/pois.json'
+import places from './geo/pois.json' with {type:'json'}
+import region from './geo/region.json' with {type:'json'}
 export const categories = {
+  hotel:['Hotels','الفنادق','Hotel','#906b50','hotel hotels accommodation فندق فنادق'],
   gate:['Gates','الأبواب','Gate','#087560','gates entrance entrances bab أبواب مداخل مدخل بوابة'],
   escalator:['Escalators','السلالم المتحركة','Escalator','#296caa','escalators moving stairway electric stairs سلالم متحركة السلالم الكهربائية'],
   wheelchair:['Wheelchairs','الكراسي المتحركة','Accessibility','#157583','accessible wheelchair access disabled handicap step free ramps mobility disability wheel chair ذوي الإعاقة كراسي متحركة العربات ذوي الاحتياجات الخاصة'],
@@ -9,7 +11,7 @@ export const categories = {
   water:['Water','المياه','Drop','#107cb9','water water points مياه ماء شرب'],
   prayer:['Prayer areas','المصليات','Mosque','#997023','prayer musalla mosque مسجد مصلى صلاة'],
   ablution:['Ablution','الوضوء','Droplets','#207b9b','wudu wudhu wash وضوء مواضئ'],
-  landmark:['Landmarks','المعالم','Kaaba','#996c20','landmark'],
+  landmark:['Landmarks','المعالم','Landmark','#996c20','landmark'],
   stairs:['Stairs','الدرج','StairsArrowUpRight','#69785d','steps stairways stairs درج الدرج'],
   information:['Information','الاستعلامات','Info','#237766','help guide translation information desk مساعدة الترجمة إرشاد'],
   medical:['Medical care','الخدمات الصحية','Cross','#b74a50','hospital first aid health medical pharmacy إسعاف صيدلية مستشفى'],
@@ -32,7 +34,7 @@ export function project(lon,lat){
 export function unproject(x,z){
  return {lon:origin[0]+x/103650,lat:origin[1]-z/110720}
 }
-export const inside=p=>p.lon>=39.815&&p.lon<=39.838&&p.lat>=21.414&&p.lat<=21.432
+export const inside=p=>!!p&&p.lon>=39.79&&p.lon<=39.84&&p.lat>=21.40&&p.lat<=21.48
 export function distance(a,b){
  const r=Math.PI/180
  const d=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lon-a.lon)*r/2)**2
@@ -43,6 +45,8 @@ export function format(d,t){
 }
 const clean=s=>s.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f\u064b-\u065f\u0670ـ’'&.]/g,'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[هة]/g,'ه').replace(/ى/g,'ي').replace(/[-/]/g,' ').trim()
 const extras={
+ w640888427:'Al Shuhada Shohada Ajyad الشهداء أجياد',
+ w431611519:"Masjid Ayesha Aishah Taneem Tanaim Tan'im مسجد عائشة التنعيم",
  w103914569:'Kabah Kaaba Kaabah al kaba qibla بيت الله الكعبة',
  w315911894:'Hijr Ismail Hateem Hatim حجر إسماعيل',
  w473301379:'makam e ibrahim maqam e ibrahim مقام ابراهيم',
@@ -63,7 +67,7 @@ export function locate(p){
  const [x,z]=project(p.lon,p.lat)
  return {...p,x,z}
 }
-export const records=places.map(p=>{
+export const records=[...places,...region].map(p=>{
  const levels=(p.level||'').split(/[;,]/).filter(Boolean).sort((a,b)=>Number(a)-Number(b))
  const group=categories[p.kind]
  const key=clean([p.en,p.ar,p.ref,group[0],group[1],group[4],extras[p.id],p.wheelchair==='yes'?categories.wheelchair[4]:''].join(' '))

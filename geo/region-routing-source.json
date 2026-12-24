@@ -1,0 +1,14 @@
+{
+  "attribution": "\u00a9 OpenStreetMap contributors",
+  "license": "ODbL 1.0",
+  "retrievedUtc": "2026-12-24",
+  "source": "See region-source.json for API bounds; refreshed extracts have the checksums below.",
+  "sha256": {
+    "tanim.raw": "86c045c4a7d1ac65a85f228a4913060a44b1a5382d0ee5cd64d248684517de62",
+    "north.raw": "1047f47bfada37c354e1a7c414ef30cd3aaa13d32d0b2873a46751bfc201ecd0",
+    "west.raw": "4d6252d15b533eab9bfe481ecd0d630a128fe7880442a2a6b6801c3ef24b74d8",
+    "ajyad.raw": "32e8dbebe69e5dcfbe85b58172283a739b0ef0ff622528ba62c010650e0b9d62",
+    "east.raw": "a9d6c2d1fa5ec4d2c2925a634ed896fbbbb13501b5b5a9d5856f76f31f4f57d2"
+  },
+  "ways": 134
+}

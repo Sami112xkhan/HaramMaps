@@ -2,6 +2,7 @@
 // Coincident coordinates, line crossings and POI proximity never join two ways.
 import features from './features.json' with {type:'json'}
 import topology from './topology.json' with {type:'json'}
+import region from './region-routing.json' with {type:'json'}
 
 const east = 103650, north = 110720
 const metres = (a,b) => Math.hypot((a[0]-b[0])*east, (a[1]-b[1])*north)
@@ -14,15 +15,20 @@ function edge(from,to,distance,stairs) {
   if (!graph.has(from.ref)) graph.set(from.ref,[])
   graph.get(from.ref).push({from,to,distance,stairs})
 }
-for (const {id,points,tags} of features) {
-  const ids = topology.links[id]
+const regionalLevels=Object.assign({},...region.map(f=>f.levels))
+for(const f of region)for(const id of f.blocked)blocked.add(id)
+const ways=[
+  ...features.map(f=>({...f,refs:topology.links[f.id]})),
+  ...region
+]
+for (const {id,points,tags,refs:ids} of ways) {
   if (!ids || tags.conveying || tags.construction || tags.area==='yes') continue
   const levels = splitLevels(tags.level)
   const stairs = tags.highway==='steps'
   const transition = stairs || tags.incline || (tags.bridge && levels.length!==1)
   const vertices = points.map((pt,i)=>{
     const ref = ids[i]
-    const local = splitLevels(topology.levels[ref])
+    const local = splitLevels(topology.levels[ref]??regionalLevels[ref])
     const level = local.length===1 ? local[0] : levels.length===1 ? levels[0] : null
     if (blocked.has(ref) || (level!==null && levels.length && !levels.includes(level))) return null
     return {pt,ref,level}

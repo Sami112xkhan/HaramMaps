@@ -3,3 +3,8 @@ dist/
 .netlify/
 .env*
 scratch/*.jpg
+
+.netlify
+node_modules
+dist
+__pycache__

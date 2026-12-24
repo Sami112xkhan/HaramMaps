@@ -69,7 +69,7 @@ export function installGestures({
     return tilt
   }
 
-  function transform(a,b) {
+  function transform(a,b,settled=false) {
     const mid=center(a,b), initial=center(first,second)
     const ax=a.x-first.x, ay=a.y-first.y, bx=b.x-second.x, by=b.y-second.y
     const dy=mid.y-initial.y
@@ -82,11 +82,11 @@ export function installGestures({
     // Wait briefly for the matching finger to avoid a phantom scale change.
     if(!mode) {
       const oneStill=Math.min(length(first,a),length(second,b))<2
-      if(oneStill && performance.now()-pairStart<34) {
+      if(oneStill && !settled) {
         clearTimeout(pairTimer)
         pairTimer=setTimeout(()=>{
-          if(pointers.size===2) transform(...pointers.values())
-        },36)
+          if(pointers.size===2) transform(...pointers.values(),true)
+        },20)
         return
       }
       const parallel=ay*by>0 && Math.abs(ay-by)<Math.max(8,Math.abs(dy)*.85)
@@ -189,6 +189,9 @@ export function installGestures({
     // An iOS release can contain the only position after pointerdown.
     if(!cancelled && length(local(e),pointers.get(e.pointerId))>=1) drag(e)
     clearTimeout(pairTimer)
+    if(!cancelled && pointers.size===2 && moved && !mode) {
+      transform(...pointers.values(),true)
+    }
     const elapsed=performance.now()-started
     if(pointers.size===2 && !moved && elapsed<210 && pairStart-started<105) {
       const mid=center(first,second)

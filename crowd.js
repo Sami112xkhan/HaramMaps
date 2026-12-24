@@ -26,7 +26,7 @@ export function makeCrowd(canvas){
   for(let i=0;i<n;i++)pilgrims.push({r:radius+random()*.52,a:Math.PI*2*(i+random()*.64)/n,rate:(.83+.19*random())/radius,upper,style:Math.floor(random()*6)})
  }
  for(let i=0;i<11;i++)stream(16.4+i*1.04,Math.round((16+i)*3.8))
- for(let i=0;i<6;i++)stream(69+i*.93,218,true)
+ // Upper floors require surveyed paths; simulate the ground stream only.
  for(let i=0;i<100;i++){
   const r=.6+Math.sqrt(random())*5.5,a=random()*3.6-1.42
   gathering.push({x:7+r*Math.cos(a),z:2+r*Math.sin(a),style:Math.floor(random()*6)})
@@ -50,7 +50,7 @@ export function makeCrowd(canvas){
    if(x<0||x>w||y<0||y>h+height)return
    ctx.drawImage(sprites[id+((phase+id)%2)*6],x-size*.48,y-height*.91,size,height)
   }
-  if(level==='-1')return
+  if(level&&level!=='0')return
   for(const p of pilgrims){
    const a=p.a+now*.001*p.rate-angle
    const x=s*p.r*Math.sin(a),z=s*p.r*Math.cos(a)
@@ -74,5 +74,6 @@ export function makeCrowd(canvas){
   paint(performance.now());lastTime=performance.now()
   if(!raf&&!reduced.matches)raf=requestAnimationFrame(loop)
  }
- return {resize,update}
+ function stop(){cancelAnimationFrame(raf);raf=null;ctx.clearRect(0,0,w||0,h||0)}
+ return {resize,update,stop}
 }
