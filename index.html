@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Haramain Maps</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/mark.svg">
+</head>
+<body>
+<div id="map">
+  <canvas id="scene"></canvas>
+  <canvas id="plan" hidden></canvas>
+  <svg id="route"></svg>
+  <div id="accuracy" hidden></div>
+  <div id="markers"></div>
+</div>
+<header></header>
+<aside></aside>
+<div id="tools"></div>
+<div id="bottom"></div>
+<div id="notice"></div>
+<div id="status" role="status" aria-live="polite"></div>
+<div id="credits"><span id="scale"></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
+<dialog></dialog>
+<script type=module src="/main.js"></script>
+</body>
+</html>

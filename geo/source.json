@@ -1,0 +1,36 @@
+{
+  "attribution": "© OpenStreetMap contributors",
+  "copyright": "https://www.openstreetmap.org/copyright",
+  "license": "ODbL 1.0",
+  "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "source": "https://api.openstreetmap.org/api/0.6/map?bbox=39.815,21.414,39.838,21.432",
+  "retrievedUtc": "2026-12-23",
+  "rawSha256": "22e191b383be035bef9bd4ffca511f2cf3da2b8677ef31494603dc7fcaa0add3",
+  "bounds": [
+    39.815,
+    21.414,
+    39.838,
+    21.432
+  ],
+  "crs": "WGS84",
+  "features": 2655,
+  "poiCount": 405,
+  "counts": {
+    "landmark": 8,
+    "wheelchair": 7,
+    "stairs": 62,
+    "ablution": 9,
+    "escalator": 44,
+    "gate": 147,
+    "information": 15,
+    "elevator": 10,
+    "water": 3,
+    "restroom": 46,
+    "medical": 13,
+    "bus": 19,
+    "prayer": 3,
+    "taxi": 3,
+    "parking": 16
+  },
+  "wheelchairTaggedGates": 15
+}

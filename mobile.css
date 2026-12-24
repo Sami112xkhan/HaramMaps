@@ -1,0 +1,106 @@
+#plan,#accuracy{pointer-events:none}
+#accuracy{position:absolute;aspect-ratio:1;border-radius:50%;background:#1e7ff525;border:1px solid #1e7ff559;transform:translate(-50%,-50%);z-index:1}
+.right,.filters,.startActions,.meta,.meta span,.routePoint,.endpoints,.gpsRead{display:flex;align-items:center;gap:10px}
+.right{margin-inline-start:auto}
+.getGPS{color:white;background:var(--green);height:40px;font-size:14px;font-weight:720;border-radius:12px;padding:0 16px;margin-inline-end:13px}
+.tile i{display:block}.tile svg{color:inherit}
+.tile{height:69px;gap:5px}
+.grid+h2{margin-top:17px;padding-top:15px}
+.row{min-height:66px}
+.row>svg:last-child{margin-inline-start:0}
+.row .text{flex:1}
+.photo.symbol{color:var(--tone)}
+.handle{cursor:pointer}
+.filters,.startActions{margin:8px 0;flex:none}
+.filters button,.startActions button,.avoid{font-size:12px;min-height:40px;background:#f0f6f3;color:var(--green);border-radius:10px;padding:5px 9px;flex:auto;font-weight:720;gap:6px}
+.filters .chosen,.book.active,.getGPS:hover,.live button{color:white;background:var(--green)}
+.options{max-height:55dvh;overflow:auto}
+.options button,.routePoint{width:100%;justify-content:start;min-height:45px;border-bottom:1px solid #e9efed;font-size:14px}
+.options i,.avoid i{display:grid;place-items:center;width:18px;height:18px;border:1px solid #adbfba;border-radius:6px;margin-inline-start:auto}
+.checked i{background:var(--green);color:white}
+.inline-note,.warning{font-size:12px;margin:9px 0;line-height:1.55}
+.meta{margin-top:14px;flex-wrap:wrap}
+.meta span,.count{font-size:12px;background:#eef6f3;color:var(--green);padding:5px 9px;border-radius:8px}
+.count{margin-inline-start:auto}
+.book,.close{width:34px;height:34px;border-radius:50%;background:#f1f5f3}
+.book+.close{margin:0}
+.endpoints>div{flex:1}
+.routePoint span{flex:1;text-align:start}
+.routeInfo{font-size:14px;margin:11px 0}
+.routeInfo strong,.gpsRead strong{color:var(--green)}
+.dropping{position:absolute;transform:translate(-50%,-100%);color:var(--green);filter:drop-shadow(0px 2px 2px white)}
+.dropping svg{fill:white}
+#status:not(:empty){position:absolute;z-index:8;top:calc(var(--head) + 10px);left:50%;transform:translateX(-50%);background:#11342f;color:white;font-size:14px;border-radius:14px;padding:12px 15px;width:max-content;max-width:88%}
+#credits{position:absolute;bottom:8px;inset-inline-end:13px;display:flex;align-items:center;gap:8px;font-size:10px;background:#ffffffe8;border-radius:6px;padding:4px 7px;z-index:3;direction:ltr}
+#credits a,dialog a{color:#285e50}
+#scale{text-align:center;border:1px solid currentColor;border-top:0;line-height:12px}
+#notice{bottom:40px}
+.gpsBadge i{width:10px;height:10px;border-radius:50%;background:#2573db}
+#map .here{transform:translate(-50%,-50%);width:44px;height:44px}
+#map .pin.dest span{display:inline}
+.pin span{max-width:180px;overflow:hidden;text-overflow:ellipsis}
+body:not([data-view=home]) #notice{pointer-events:auto}
+@media(max-width:1030px){.getGPS{display:none}}
+@media(max-height:830px){.tile{height:60px;font-size:11.5px}.grid{gap:7px}.grid+h2{margin-top:14px;padding-top:10px}.row{min-height:58px}.tile svg{width:22px}}
+@media(max-width:760px) and (min-height:491px){
+ .right{gap:2px}.round{width:35px;height:38px}
+ .brand{font-size:17px}.language button{padding:0 6px}
+ #tools{top:calc(var(--head) + 12px);gap:10px}
+ .rot{display:none}
+ .group button{width:44px;height:44px}
+ .locate button{background:var(--green);color:white}
+ .locate{border-radius:50%}
+ #bottom{bottom:calc(var(--sheet) + 37px)}
+ #credits{bottom:calc(var(--sheet) + 5px);inset-inline-end:8px;font-size:9px}
+ aside{max-height:57dvh;padding:0 14px max(12px,env(safe-area-inset-bottom))}
+ aside.open{height:min(490px,57dvh)}
+ aside:not(.open) .body .grid .tile{display:flex;min-height:43px;white-space:nowrap}
+ aside:not(.open) .body .grid{display:flex;margin-top:9px}
+ .body .grid .tile i{height:25px}
+ .body .tile{height:67px}
+ .body .row{min-height:62px}
+ aside:not(.open)[data-mode=more] .body,aside:not(.open)[data-mode=saved] .rows{display:none}
+ #notice{top:calc(var(--head) + 12px);bottom:auto}
+ #notice button{height:32px;font-size:12px}
+ input{font-size:16px}
+ input::placeholder{font-size:13px}
+ .filters{margin:4px 0}.filters button{font-size:11px}
+ body:not([data-view=home]) #bottom{display:none}
+ .startActions button,.details .primary{min-height:43px}
+ .details p{font-size:13px}
+ .heading{font-size:16px}
+ .pin:not(.named):not(:only-child){scale:1}
+ .pin i{width:31px;height:31px}
+ #map .kaaba{padding:7px 11px}
+ .pin span{font-size:11px}
+ #map .gate.named span{display:inline}
+ .pin span{max-width:118px}
+ .gate.named{padding-inline-end:9px}
+ .group button svg{width:21px}
+ .switch button,.layers>button{height:36px}
+ .switch,.layers{padding:4px}
+ .handle{height:26px}
+}
+@media(max-width:380px){.right .round[data-act=saved]{display:none}.brand{font-size:15px}.brand img{width:26px}.switch button,.layers>button{padding-inline:6px}}
+@media(max-width:760px) and (max-height:490px){
+ :root{--panel:263px;--head:50px}
+ aside{inset:58px auto auto 8px;width:263px;padding:8px;max-height:calc(100dvh - 65px)}
+ .handle,.getGPS{display:none}
+ aside:not(.open) .scroll.rows,aside:not(.open) .body .rows,aside:not(.open) .body h2{display:block}
+ #bottom{display:flex;bottom:7px}
+ #credits{bottom:2px;inset-inline-end:3px}
+ #notice{display:none}.locate{display:flex}
+}
+@media(max-width:760px) and (min-height:491px){
+ #map .pin.kaaba i{height:18px;width:18px}
+ #map .pin.kaaba{padding:7px 12px}
+ .pin.named.gate span{max-width:105px}
+ .body .tile,.filters button{line-height:1.4}
+ .grid .tile{min-width:0}
+ #map .pin.named.gate{padding-inline-end:9px}
+ .details{overscroll-behavior:contain}
+}
+@media (max-height:680px) and (min-height:491px) and (max-width:760px){
+ .expanded .zoom,body[data-view=route] .zoom,body[data-view=detail] .zoom{display:none}
+ .expanded #notice,body[data-view=route] #notice{display:none}
+}

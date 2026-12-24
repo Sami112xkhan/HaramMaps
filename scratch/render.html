@@ -1,0 +1,6 @@
+<body style="margin:0"><canvas></canvas><script type="module">
+import {makeScene} from '/scene.js'
+const world=makeScene(document.querySelector('canvas'),{staticFrame:innerWidth===2200})
+world.resize(innerWidth,innerHeight)
+window.render=(size,angle=1.31,tilt=.77,x=0,z=0)=>world.draw({x,z,angle,tilt,cx:innerWidth/2,cy:innerHeight/2,scale:innerWidth/size})
+</script></body>
