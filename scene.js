@@ -40,7 +40,13 @@ function edges(poly,fn){
 }
 
 
-export function makeScene(canvas, {staticFrame=false}={}) {
+// Heights are schematic. OSM floor tags identify levels, not surveyed elevations.
+const levelsY={'-1':-4.5,'0':.2,'0.5':4.75,'1':9.5,'1.5':14.5,'2':20,'3':29}
+export function floorElevation(x,z,level=''){
+ if(level===''||level==='roof')return roofElevation(x,z)
+ return roofElevation(x,z)>0?levelsY[String(level)]??0:0
+}
+export function makeScene(canvas) {
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,5000)
  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
  const mobile=typeof navigator!=='undefined'&&navigator.maxTouchPoints>0
@@ -55,7 +61,19 @@ export function makeScene(canvas, {staticFrame=false}={}) {
  Object.assign(sun.shadow.camera,{left:-280,right:280,bottom:-280,top:280,near:1,far:1000})
  sun.shadow.mapSize.setScalar(mobile?1536:2048)
  sun.shadow.normalBias=.07; sun.shadow.bias=-.00015;sun.shadow.radius=2
- scene.add(new T.HemisphereLight(0xfffaff,0xe4d5c6,1.95),sun)
+ const sky=new T.HemisphereLight(0xfffaff,0xe4d5c6,1.95)
+ scene.add(sky,sun)
+ const groups=new Map()
+ let section='always'
+ function layer(name){
+   if(!groups.has(name)){
+    const group=new T.Group()
+    group.name=name
+    scene.add(group)
+    groups.set(name,group)
+   }
+   return groups.get(name)
+ }
  const pi=Math.PI, tau=pi*2, {sin,cos}=Math
  let seed=127
  function random(){seed=(seed*16807)%2147483647;return seed/2147483647}
@@ -66,15 +84,15 @@ export function makeScene(canvas, {staticFrame=false}={}) {
  const tones=new Map()
  function tone(color){if(!tones.has(color))tones.set(color,new T.Color(color));return tones.get(color)}
  function instance(geo,x,y,z,w,h,d,col,a=0,shadow=true,material=base,pitch=0){
-   const key=geo.id+'-'+shadow+'-'+material.id
-   if(!batches.has(key))batches.set(key,{geo,shadow,material,items:[]})
+   const key=section+'-'+geo.id+'-'+shadow+'-'+material.id
+   if(!batches.has(key))batches.set(key,{geo,shadow,material,section,items:[]})
    dummy.position.set(x,y,z); dummy.rotation.set(pitch,a,0,'YXZ'); dummy.scale.set(w,h,d);dummy.updateMatrix()
    batches.get(key).items.push([dummy.matrix.clone(),tone(col)])
  }
  function box(x,y,z,w,h,d,col,a=0,shadow=true){instance(boxG,x,y,z,w,h,d,col,a,shadow)}
  function cyl(x,y,z,r,h,c,g=cylG,shadow=true){instance(g,x,y,z,r,h,r,c,0,shadow)}
  function mesh(g,m,x,y,z,a=0){
-   const obj=new T.Mesh(g,m);obj.position.set(x,y,z);obj.rotation.y=a;obj.receiveShadow=true;scene.add(obj);return obj
+   const obj=new T.Mesh(g,m);obj.position.set(x,y,z);obj.rotation.y=a;obj.receiveShadow=true;layer(section).add(obj);return obj
  }
  function texture(w,h,draw){
    const c=typeof document==='undefined'?new OffscreenCanvas(w,h):document.createElement('canvas');c.width=w;c.height=h
@@ -83,6 +101,20 @@ export function makeScene(canvas, {staticFrame=false}={}) {
    return t
  }
  const plane=new T.PlaneGeometry()
+ const glowTexture=texture(128,128,c=>{
+  const g=c.createRadialGradient(64,64,0,64,64,63)
+  for(const [r,a] of [[0,1],[.15,.68],[.4,.31],[.8,.04],[1,0]])g.addColorStop(r,'rgba(255,255,255,'+a+')')
+  c.fillStyle=g;c.fillRect(0,0,128,128)
+ })
+ const halo=new T.MeshBasicMaterial({map:glowTexture,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide})
+ const bulb=new T.MeshBasicMaterial()
+ const grassLight=new T.MeshBasicMaterial({color:0x24ee87})
+ const gilded=new T.MeshBasicMaterial({color:0xffca6f})
+ function pool(x,z,y,w,d,color=0xffb857,a=0){instance(plane,x,y,z,w,d,1,color,a,false,halo,-Math.PI/2)}
+ function beacon(x,y,z,color,r=1){
+   instance(cylG,x,y,z,r*.31,r*.73,r*.31,color,0,false,bulb)
+   for(const a of [0,pi/2])instance(plane,x,y,z,r*7,r*7,1,color,a,false,halo)
+ }
  function flat(x,z,y,w,d,mat,a=0){
    const o=mesh(plane,mat,x,y,z);o.rotation.order='YXZ';o.rotation.x=-pi/2;o.rotation.y=a;o.scale.set(w,d,1);return o
  }
@@ -102,12 +134,38 @@ export function makeScene(canvas, {staticFrame=false}={}) {
     }
    });map.repeat.set(size,size);return new T.MeshLambertMaterial({map})
  }
- flat(0,0,-.08,4400,4400,marble('#ebe7dd',81))
- flat(0,0,0,205,205,marble('#fffdf9',7))
+ section='ground'
+ const ground=marble('#ebe7dd',81)
+ flat(0,0,-.08,4400,4400,ground)
+ section='sacred'
+ const marbleTile=marble('#fbf9f4',8)
+ const marbleMat=new T.MeshPhongMaterial({map:marbleTile.map,specular:0xcbb99e,shininess:36})
+ flat(0,0,0,205,205,marbleMat)
+ // Mirror the Kaaba as a soft, tapered floor reflection. Each visible face
+ // projects onto the paving along the current camera bearing.
+ const sheenTex=texture(256,512,c=>{
+  const g=c.createLinearGradient(0,0,0,512)
+  for(const [v,alpha] of [[0,0],[.28,.05],[.86,.26],[1,.47]])g.addColorStop(v,'rgba(22,21,24,'+alpha+')')
+  c.fillStyle=g;c.fillRect(0,0,256,512)
+  c.fillStyle='rgba(229,176,85,.07)';c.fillRect(0,90,256,42)
+ })
+ const sheen=new T.MeshBasicMaterial({map:sheenTex,transparent:true,depthWrite:false,side:T.DoubleSide})
+ const reflections=[]
+ function updateReflection(angle,tilt){
+  const dx=sin(angle),dz=cos(angle),l=15/Math.tan(tilt)
+  for(const {o,x,z,w,a} of reflections){
+   const c=cos(a),s=sin(a)
+   o.visible=s*dx+c*dz>.025&&l>.14
+   if(!o.visible)continue
+   o.matrix.set(c*w,dx*l,0,x+dx*l*.5, 0,0,1,.021, -s*w,dz*l,0,z+dz*l*.5, 0,0,0,1)
+   o.matrixWorldNeedsUpdate=true
+  }
+ }
  const lineMat=new T.MeshLambertMaterial({color:0xd7cdb9})
  for(let r=13;r<71;r+=4.7){
    const ring=mesh(new T.RingGeometry(r,r+.14,128),lineMat,0,.035,0);ring.rotation.x=-pi/2
  }
+ section='always'
  // Street network, plazas and built area.
  const streets=new Set(['trunk','trunk_link','motorway','motorway_link','primary','primary_link','residential','secondary','tertiary','unclassified','service'])
  for(const f of features){
@@ -143,8 +201,8 @@ export function makeScene(canvas, {staticFrame=false}={}) {
  const roofTile=marble('#fffdfa',1);roofTile.vertexColors=true;roofTile.side=T.DoubleSide
  const cityWindow=new T.MeshLambertMaterial({map:windowPatterns[1].map,side:T.DoubleSide,vertexColors:true})
  function triangle(material,col,a,b,c,uv,cast){
-   const key=material.id+'-'+cast
-   if(!solids.has(key))solids.set(key,{material,cast,p:[],uv:[],c:[]})
+   const key=section+'-'+material.id+'-'+cast
+   if(!solids.has(key))solids.set(key,{section,material,cast,p:[],uv:[],c:[]})
    const group=solids.get(key)
    group.p.push(...a,...b,...c)
    group.uv.push(...uv)
@@ -218,6 +276,7 @@ export function makeScene(canvas, {staticFrame=false}={}) {
    cyl(x,y+.9+r*.73,z,r*.089,.6,gold,coneG)
    shade(x,z,r*3.4,r*3.4,y+.04)
  }
+ section='exterior'
  // The old Ottoman colonnade, main two-floor arcade, Masaa and extensions.
  function arcade(poly,b,h,levels,inner=false){
    const orientation=T.ShapeUtils.isClockWise(poly.map(([x,z])=>new T.Vector2(x,z)))
@@ -298,7 +357,7 @@ export function makeScene(canvas, {staticFrame=false}={}) {
     const dx=x+l*cos(a)+m*sin(a)*.5,dz=z-l*sin(a)+m*cos(a)*.5
     cyl(dx,23.5,dz,.14,4.5,edge)
     cyl(dx,25.53,dz,.53,.31,ivory)
-    cyl(dx,25.87,dz,.28,.4,gold)
+    cyl(dx,25.87,dz,.28,.4,gold);beacon(dx,25.9,dz,0xffc461,1.8);pool(dx,dz,21.13,14,14)
    }
  })
  // Glazed skylights follow the gallery's longitudinal axis.
@@ -336,6 +395,11 @@ export function makeScene(canvas, {staticFrame=false}={}) {
   }
   for(const y of [85,86])cyl(x,up(y),z,.63*k,.84*k,gold,domeG)
   instance(crescent,x,up(88.9),z,k,k,k,gold,.49)
+  for(let h of [50.8,78.3]){
+    instance(cylG,x,up(h),z,w*(h>65?1.1:1.39),up(1),w*(h>65?1.1:1.39),0xffffff,0,false,grassLight)
+    beacon(x,up(h),z,0x38ffb2,4.4)
+  }
+  beacon(x,up(84.3),z,0xffda73,2.5)
  }
  for(const f of features){
   if(f.tags['tower:type']!=='minaret')continue
@@ -353,6 +417,7 @@ export function makeScene(canvas, {staticFrame=false}={}) {
    for(let j=0;j<5;j++)box(x+s*(5+j),.59-j*.14,z+c*(5+j),27,.32,2,ivory,a)
  }
  // Escalator lanes occupy the mapped center lines. Height is diagrammatic.
+ function escalators(cutaway){
  const used=new Set()
  for(const f of features){
   if(!f.tags.conveying||f.tags.conveying==='no')continue
@@ -361,7 +426,8 @@ export function makeScene(canvas, {staticFrame=false}={}) {
   if(used.has(key))continue
   used.add(key)
   const length=Math.hypot(u-x,v-z),a=Math.atan2(u-x,v-z),c=cos(a),s=sin(a)
-  const b=roofElevation((x+u)/2,(z+v)/2),n=Math.min(24,Math.ceil(length/.6))
+  if(cutaway)section='lift:'+(f.tags.level||'*')
+  const b=cutaway?.11:roofElevation((x+u)/2,(z+v)/2),n=Math.min(24,Math.ceil(length/.6))
   for(let i=0;i<n;i++){
    const k=(i+.5)/n
    box(x+(u-x)*k,b+.48+.96*k,z+(v-z)*k,2.3,.63,length/n*.93,0x797e77,a)
@@ -371,6 +437,9 @@ export function makeScene(canvas, {staticFrame=false}={}) {
    instance(boxG,(x+u)*.5+l*c,b+2,(z+v)*.5-l*s,.19,.22,length,green,a,true,base,-Math.atan2(.96,length))
   }
  }
+ }
+ escalators(false);escalators(true)
+ section='always'
  // Bent, tapered palm fronds keep a readable silhouette at street level.
  const frond=new T.BufferGeometry()
  const verts=[]
@@ -389,6 +458,7 @@ export function makeScene(canvas, {staticFrame=false}={}) {
      instance(frond,x,8,z,1.4,1.3,k%2?1:1.6,k%2?0x859858:0x577947,b,true,leaves,k%2?-.44:0)
    }
  }
+ section='sacred'
  // Kaaba and embroidered belt
  const K=0x161519
  shade(0,0,28,27)
@@ -466,6 +536,9 @@ export function makeScene(canvas, {staticFrame=false}={}) {
   const a=heading+pi,s=sin(a),c=cos(a)
   function trim(l,y,width,h,col,dist=.055){box(x+s*dist+c*l,y,z+c*dist-s*l,width,h,.09,col,a,false)}
   function panel(l,y,width,h,mat,dist=.12){instance(plane,x+s*dist+c*l,y,z+c*dist-s*l,width,h,1,0xffffff,a,false,mat)}
+  const mirror=mesh(plane,sheen,0,0,0)
+  mirror.matrixAutoUpdate=false;mirror.frustumCulled=false
+  reflections.push({o:mirror,x,z,w,a})
   panel(0,7.55,w,14.56,clothMat,.014)
   trim(0,14.8,w+.19,.44,K)
   trim(0,15.02,w+.2,.045,0x625744)
@@ -515,17 +588,189 @@ export function makeScene(canvas, {staticFrame=false}={}) {
  for(let i=0;i<41;i++){
    const a=i*tau/41,x=60*sin(a),z=60*cos(a)
    cyl(x,3,z,.18,6,gold);cyl(x,6,z,.52,.9,green);cyl(x,6.6,z,.57,.6,gold,coneG)
+   pool(x,z,.095,18,18,0xffbe73)
+   beacon(x,6.1,z,0xffdca0,1.4)
  }
- const robe=new T.LatheGeometry([[.93,0],[.81,.33],[.69,.63],[.94,.89],[.74,.96],[.42,1]].map(p=>new T.Vector2(p[0],p[1]-.5)),7)
- const head=new T.SphereGeometry(1,7,5)
- for(let i=0;i<1070;i++){
-   const a=random()*tau,r=29+random()*31,x=r*sin(a),z=r*cos(a)
-   if(z<-5&&z>-16&&Math.abs(x)<12)continue
-   const col=random()>.25?0xe7e2d8:0x685e59,h=1.22+random()*.28
-   instance(robe,x,h*.5,z,.31,h,.23,col,a)
-   instance(head,x,h+.12,z,.18,.22,.18,0xb49273,a,false)
+ // Al-Hajar al-Aswad sightline, in the direction of the Black Stone.
+ const hajarAngle=Math.atan2(7.42,2.17)
+ const greenBeacon=(r,y)=>{
+  const x=r*sin(hajarAngle),z=r*cos(hajarAngle)
+  box(x,y,z,4.1,4.35,.4,edge,hajarAngle)
+  instance(boxG,x-.29*sin(hajarAngle),y,z-.29*cos(hajarAngle),3.82,3.8,.51,0xffffff,hajarAngle,false,grassLight)
+  beacon(x-.7,y,z-.16,0x12ff72,3)
+  pool(x-2,z,y-3.6,10,9,0x26ff8d)
  }
- for(const {material,p,c,uv,cast} of solids.values()){
+ section='exterior'
+ for(const y of [6,16,23])greenBeacon(70.1,y)
+ for(const [x,z] of [[114,-43],[118,-4],[135,-46],[140,-7]]){
+  instance(boxG,x,31.7,z,11,.53,1.63,0xffffff,.114,false,grassLight)
+  pool(x,z,31.92,18,9,0x11ff8e)
+ }
+ // The Clock Tower is compressed vertically, like the surrounding hotels,
+ // to keep the mosque visible when orbiting from the south.
+ section='always'
+ const clockTexture=texture(512,512,c=>{
+   c.translate(256,256)
+   c.fillStyle='#173934';c.fillRect(-256,-256,512,512)
+   for(const [r,t] of [[251,'#ffce70'],[242,'#05201f'],[233,'#9ed991'],[224,'#d9ffb9']]){
+     c.fillStyle=t;c.beginPath();c.arc(0,0,r,0,tau);c.fill()
+   }
+   c.fillStyle='#062b24'
+   for(let j=0;j<60;j++){
+    if(j%5)c.fillRect(-2,-222,4,12)
+    else c.fillRect(-5,-222,10,23)
+    c.rotate(pi/30)
+   }
+   c.textAlign='center';c.textBaseline='middle';c.font='bold 49px sans-serif'
+   for(let j=1;j<=12;j++)c.fillText(String(j),sin(j*pi/6)*162,-cos(j*pi/6)*162)
+   const now=new Date()
+   const mins=now.getUTCMinutes(),hour=(now.getUTCHours()+3)%12+mins/60
+   for(const [a,w,h] of [[hour*pi/6,15,112],[mins*pi/30,10,181]]){
+    c.save();c.rotate(a);c.fillRect(-w*.5,-h,w,h+22);c.restore()
+   }
+ })
+ const clockMat=new T.MeshBasicMaterial({map:clockTexture})
+ const clockFeature=features.find(f=>f.id==='w958867174')
+ const clockCenter=extent(ring(clockFeature.points))
+ const tx=clockCenter.x,tz=clockCenter.z
+ const faceAngle=-.14
+ function clockBox(y,h,width,color){box(tx,y,tz,width,h,width,color,faceAngle,false)}
+ clockBox(135,89,51,0x9a8770)
+ for(let j=0;j<4;j++){
+  const a=faceAngle+j*pi/2,dx=sin(a),dz=cos(a)
+  instance(plane,tx+dx*25.6,136,tz+dz*25.6,48,89,1,0xf2e1c1,a,false,cityWindow)
+  instance(plane,tx+dx*25.9,205,tz+dz*25.9,49,49,1,0xffffff,a,false,clockMat)
+  for(let k of [-23,-15,15,23]){
+    box(tx+dx*26+dz*k,137,tz+dz*26-dx*k,1.8,86,2,edge,a,false)
+  }
+  beacon(tx+dx*27,231,tz+dz*27,0x00ee89,4)
+ }
+ clockBox(205,51,51,0x293a2e)
+ for(let y of [175,181,230,236]){
+  clockBox(y,2,55,edge)
+  instance(boxG,tx,y+1.4,tz,54,.86,54,0xffffff,faceAngle,false,grassLight)
+ }
+ cyl(tx,247,tz,27,26,0x455040,coneG,false)
+ cyl(tx,260,tz,5,25,gold,cylG,false)
+ cyl(tx,272,tz,4,20,gold,coneG,false)
+ instance(crescent,tx,286,tz,8,8,8,gold,pi,false,gilded)
+ // The cutaway follows the major OSM footprints. Fixed-height slabs are
+ // reused at each level and mapped walkways only appear on matching floors.
+ section='deck'
+ const expansion=areas.find(f=>f.id==='r13020659')
+
+ for(const f of [colonnade,gallery,massaa,expansion]){
+  const {outline,voids}=f
+  solid(outline,voids,-.58,.015,edge,f===massaa?0xe8f0e5:0xfcf3db)
+  for(const loop of [outline,...voids]){
+   edges(loop,(x,z,w,a)=>{
+     box(x,.57,z,w,1.32,.46,stone,a)
+     box(x,1.27,z,w,.14,.47,green,a)
+     if(w>4){
+      const n=Math.ceil(w/8.3)
+      for(let i=0;i<n;i++){
+       const l=(i/n-.5)*w,dx=x+l*cos(a),dz=z-l*sin(a)
+       box(dx,1.38,dz,.83,2.76,.83,ivory,a)
+       box(dx,2.8,dz,.96,.34,.96,gold,a)
+      }
+     }
+   })
+  }
+  const {x,z,w,d}=extent(outline)
+  for(let i=-w*.5+4;i<w*.5;i+=12)for(let j=-d*.5+4;j<d*.5;j+=12){
+    const px=x+i,pz=z+j
+    if(!inside(px,pz,outline)||voids.some(hole=>inside(px,pz,hole)))continue
+    if(Math.hypot(px,pz)<112||f===massaa)continue
+    cyl(px,2,pz,.61,4,ivory);cyl(px,.35,pz,.75,.64,edge)
+    cyl(px,3.88,pz,.88,.48,gold);shade(px,pz,5,5,.09)
+  }
+ }
+ greenBeacon(70.1,4.2)
+ for(const f of features){
+  if(!f.tags.indoor||!['footway','steps'].includes(f.tags.highway))continue
+  section='path:'+(f.tags.level||'*')
+  const path=f.points.map(local)
+  const trail=f.id==='w948830340'?7:f.id==='w584203412'?6:2.5
+  for(let j=1;j<path.length;j++){
+   const [x,z]=path[j-1],[tx,tz]=path[j]
+   const w=Math.hypot(tx-x,tz-z),a=Math.atan2(z-tz,tx-x)
+   box((x+tx)*.5,.091,(z+tz)*.5,w+.45,.095,trail,trail>=6?0xb4d5c5:0xe1d3bd,a,false)
+   if(trail>=6)box((x+tx)*.5,.162,(z+tz)*.5,w,.036,.17,green,a,false)
+  }
+ }
+ // The side rim extends downward with the selected cutaway.
+ section='fascia'
+ for(const f of [gallery,massaa,expansion,colonnade]){
+  for(const loop of [f.outline,...f.voids]){
+   edges(loop,(x,z,w,a)=>{
+     box(x,.5,z,w,1,.73,stone,a)
+     if(w>3){
+      const orientation=T.ShapeUtils.isClockWise(loop.map(([x,z])=>new T.Vector2(x,z)))
+      const angle=a+(orientation!==(loop!==f.outline)?0:pi)
+      facade(x+.39*sin(angle),.51,z+.39*cos(angle),angle,w,.95,Math.ceil(w/7.2))
+     }
+   })
+  }
+ }
+ section='sub'
+ const basement=marble('#bdbbae',7)
+ flat(0,0,-4.57,202,202,basement)
+ // Illumination switches use the same geometry, avoiding shader rebuilds on phones.
+ const cityGlow=texture(256,256,c=>{
+  c.fillStyle='#070f24';c.fillRect(0,0,256,256)
+  for(let i=0;i<8;i++)for(let j=0;j<5;j++){
+    c.fillStyle=random()<.58?'#1b2942':random()<.8?'#bc8649':'#fff0b2'
+    c.fillRect(i*32+7,j*51+13,18,21)
+  }
+ })
+ let lastNight,lastLevel
+ function lighting(night,level){
+  if(level===lastLevel&&night===lastNight)return
+  if(level!==lastLevel){
+   const cut=Object.hasOwn(levelsY,level),y=levelsY[level]||0
+   for(const [key,group] of groups){
+    if(key==='ground')group.position.y=level==='-1'?-4.6:0
+    if(key==='sacred')group.visible=level!=='-1'
+    if(key==='sub')group.visible=level==='-1'
+    if(key==='exterior')group.visible=!cut
+    if(key==='fascia'){
+      group.visible=cut&&y>1
+      group.scale.y=Math.max(.01,y-.3)
+    }
+    if(key==='deck'||key.startsWith('path:')||key.startsWith('lift:')){
+      const ids=key.split(':')[1]?.split(/[,;]/)
+      group.position.y=y
+      group.visible=cut&&(!ids||ids.includes('*')||ids.includes(level))
+    }
+   }
+   renderer.shadowMap.needsUpdate=true
+  }
+  if(night!==lastNight){
+    sky.intensity=night?.94:1.95
+    sky.color.setHex(night?0x7692c6:0xfffaff)
+    sky.groundColor.setHex(night?0x71718b:0xe4d5c6)
+    sun.intensity=night?.57:2.04
+    sun.color.setHex(night?0xa3c3ff:0xfff3da)
+    for(const m of archMaterials.values()){
+     m.emissiveMap=m.map
+     m.emissive.setHex(night?0xffb96e:0x000000)
+     m.emissiveIntensity=night?.97:0
+    }
+    halo.opacity=night?.72:.042
+    sheen.opacity=night?.58:.92
+    marbleMat.emissive.setHex(night?0x667589:0)
+    roofTile.emissive.setHex(night?0x292e48:0)
+    cityWindow.emissiveMap=cityGlow
+    cityWindow.emissive.setHex(night?0xffcf91:0x000000)
+    cityWindow.emissiveIntensity=night?.73:0
+    grassLight.color.setHex(night?0x26ff89:0x12aa65)
+    ground.color.setHex(night?0x67739a:0xffffff)
+    lineMat.color.setHex(night?0x939ab0:0xd7cdb9)
+    renderer.setClearColor(night?0x101832:0xede7dc)
+  }
+  lastNight=night;lastLevel=level
+ }
+ for(const {material,p,c,uv,cast,section} of solids.values()){
    const geometry=new T.BufferGeometry()
    geometry.setAttribute('position',new T.Float32BufferAttribute(p,3))
    geometry.setAttribute('color',new T.Float32BufferAttribute(c,3))
@@ -533,61 +778,27 @@ export function makeScene(canvas, {staticFrame=false}={}) {
    geometry.computeVertexNormals()
    const obj=new T.Mesh(geometry,material)
    obj.castShadow=cast;obj.receiveShadow=cast
-   scene.add(obj)
+   layer(section).add(obj)
  }
- for(const {geo,shadow,material,items} of batches.values()){
+ for(const {geo,shadow,material,items,section} of batches.values()){
   const group=new T.InstancedMesh(geo,material,items.length)
   items.forEach(([matrix,color],i)=>{group.setMatrixAt(i,matrix);group.setColorAt(i,color)})
-  group.castShadow=shadow;group.receiveShadow=material!==shadowMat;scene.add(group)
- }
- // Concentric streams have different angular speeds but similar walking speeds.
- // Each stream is one Object3D, so rotating it requires no per-person matrix writes.
- const movingRings=[]
- if(!staticFrame){
-   for(let i=0;i<6;i++){
-     const r=16.65+i*2.07
-     const n=Math.round(r*2.41)
-     const group=new T.Group(),bodies=new T.InstancedMesh(robe,base,n),heads=new T.InstancedMesh(head,base,n),shadows=new T.InstancedMesh(plane,shadowMat,n)
-     for(let j=0;j<n;j++){
-       const a=(j+random()*.4)*tau/n,radius=r+random()*.8
-       const x=sin(a)*radius,z=cos(a)*radius,h=1.23+random()*.25
-       dummy.rotation.set(0,a,0)
-       dummy.position.set(x,h*.5,z);dummy.scale.set(.32,h,.24);dummy.updateMatrix()
-       bodies.setMatrixAt(j,dummy.matrix);bodies.setColorAt(j,tone(random()>.22?0xe6e1d8:0x615751))
-       dummy.position.y=h+.12;dummy.scale.set(.18,.22,.18);dummy.updateMatrix()
-       heads.setMatrixAt(j,dummy.matrix);heads.setColorAt(j,tone(0xb49273))
-       dummy.position.set(x+.31,.045,z-.21);dummy.rotation.set(-pi/2,.53,0,'YXZ');dummy.scale.set(1.65,.66,1);dummy.updateMatrix()
-       shadows.setMatrixAt(j,dummy.matrix)
-     }
-     group.add(bodies,heads,shadows);scene.add(group)
-     movingRings.push({group,rate:(.83+random()*.22)/r})
-   }
+  group.castShadow=shadow;group.receiveShadow=material!==shadowMat;layer(section).add(group)
  }
  const vector=new T.Vector3()
- let width,height
+ let width,height,quality=1
  function resize(w,h){
   width=w||canvas.clientWidth;height=h||canvas.clientHeight
   const cap=mobile?1900000:3650000
-  renderer.setPixelRatio(w?1:Math.min(window.devicePixelRatio,1.85,Math.sqrt(cap/(width*height))))
+  quality=w?1:Math.min(window.devicePixelRatio,mobile?1.55:1.85,Math.sqrt(cap/(width*height)))
+  renderer.setPixelRatio(quality)
   renderer.setSize(width,height,false)
  }
- let animation=0,prev=0
- const reduced=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null
- function animate(now){
-   animation=0
-   if(canvas.style.opacity==="0"||!canvas.isConnected||canvas.getClientRects().length===0||reduced?.matches)return
-   if(now-prev>60){
-    prev=now
-    for(const {group,rate} of movingRings)group.rotation.y=(now*.001)*rate
-    renderer.render(scene,camera)
-   }
-   animation=requestAnimationFrame(animate)
- }
- function draw({x,z,angle,tilt,scale,cx,cy}){
-  if(movingRings.length){
-   cancelAnimationFrame(animation)
-   if(!reduced?.matches&&Math.hypot(x,z)<100&&scale>1.2)animation=requestAnimationFrame(animate)
-  }
+ function draw({x,z,angle,tilt,scale,cx,cy,night=false,level='',interactive=false}){
+  const ratio=interactive?Math.min(1,quality):quality
+  if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio) 
+  lighting(!!night, String(level??''))
+  updateReflection(angle,tilt)
   const unit=1/scale
   Object.assign(camera,{left:-cx*unit,right:(width-cx)*unit,top:cy*unit,bottom:-(height-cy)*unit})
   camera.position.set(x+2200*sin(angle)*cos(tilt),2200*sin(tilt),z+2200*cos(angle)*cos(tilt))

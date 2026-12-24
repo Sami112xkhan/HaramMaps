@@ -10,9 +10,47 @@ const roadWidth = {motorway:12,trunk:11,primary:9,secondary:8,tertiary:7,
   unclassified:6,residential:5,living_street:4,service:3.6,construction:5}
 const mosque = new Set(['r1472531','r12795517','r18852997','r13020659','r12790673'])
 const adornment = new Set(['w315911894','w103914569','w473301379'])
-const districts = {
+const day = {districts:{
   r1472531:'#cbded2', r12795517:'#d6e5d9',r18852997:'#c6dfd4',
   r13020659:'#c6dfd4',r12790673:'#b2d6cd'
+},
+  ground:'#f3f0e9', green:'#d9e6cd', land:'#ebe5da', plaza:'#fffcf2',
+  plazaEdge:'#d6cebc', plazaStripe:'#f4ead6', plazaLine:'#d7c8a9', tunnelEdge:'#e7e1d4',
+  roadEdge:'#d7d0c3', tunnel:'#f8f5ec', artery:'#fff5d8', street:'#ffffff',
+  tunnelLine:'#cfc6b6', shadow:'#d4cbbb', mosqueShadow:'#9eb8ae', parking:'#d5e0e6',
+  water:'#c9dce1', bridge:'#eee2c3', prayer:'#cddfd3', hotel:'#dfd6cf',
+  building:'#e6e0d6', buildingEdge:'#cec5b8', glass:'#ccd7d9', roof:'#ebe6dc',
+  roofLine:'#cdc4b7', galleryLine:'#91b1a4', galleryTiles:'#ffffff44', galleryTrim:'#fffdf0',
+  galleryEdge:'#a0b8a5', inset:'#82a294', dome:'#f6f4df', skylight:'#e6efdf',
+  skillion:'#bdd4c4', section:'#ecf3e8', domeLine:'#bba96e', sectionLine:'#98b5a9',
+  domeTip:'#b09957', tower:'#84a69b', towerTrim:'#fffdec', towerTip:'#b6a372',
+  tree:'#acc59a', canopy:'#c1d5b1', mataf:'#fffef8', matafEdge:'#e9e0c9',
+  matafRim:'#c5b58b', rings:'#e4ddc9', marble:'#e2dcca80', room:'#eef4ea',
+  roomEdge:'#97b1a5', wall:'#8e9f92', crossingEdge:'#cdbf9f', pathEdge:'#93aa9f',
+  crossing:'#fff7db', path:'#fcfffb', crossingDot:'#bba472', pathDot:'#669f90',
+  conveyor:'#408e80', stair:'#9ba7a0', step:'#fffdf4', roadHalo:'#fffdf2',
+  buildingHalo:'#f5f1eb', roadLabel:'#776749', buildingLabel:'#756d65'
+}
+const night = {districts:{
+  r1472531:'#274f4c',r12795517:'#365952',r18852997:'#2b554e',
+  r13020659:'#315e57',r12790673:'#2e665f'
+},
+  ground:'#14242d', green:'#263e3a', land:'#202d35', plaza:'#37474c',
+  plazaEdge:'#637175', plazaStripe:'#716550', plazaLine:'#928262', tunnelEdge:'#172029',
+  roadEdge:'#101e25', tunnel:'#293945', artery:'#827055', street:'#526570',
+  tunnelLine:'#7b8888', shadow:'#0b151f', mosqueShadow:'#0b191f', parking:'#334e64',
+  water:'#3c627a', bridge:'#675d47', prayer:'#365951', hotel:'#364552',
+  building:'#2d414b', buildingEdge:'#476172', glass:'#395260', roof:'#3a5059',
+  roofLine:'#536773', galleryLine:'#608f82', galleryTiles:'#80b3a538', galleryTrim:'#8baa9c',
+  galleryEdge:'#598175', inset:'#69958a', dome:'#917f5e', skylight:'#3c625f',
+  skillion:'#42766f', section:'#406b68', domeLine:'#d3b87e', sectionLine:'#729e92',
+  domeTip:'#e2c07e', tower:'#709182', towerTrim:'#ccc496', towerTip:'#e3c18c',
+  tree:'#497661', canopy:'#619076', mataf:'#495753', matafEdge:'#867451',
+  matafRim:'#c8ab73', rings:'#656e62', marble:'#7a806477', room:'#477064',
+  roomEdge:'#65897e', wall:'#99b6aa', crossingEdge:'#534b3f', pathEdge:'#193437',
+  crossing:'#b19a6c', path:'#799c94', crossingDot:'#4c4035', pathDot:'#234943',
+  conveyor:'#2e9988', stair:'#849690', step:'#33434a', roadHalo:'#182128',
+  buildingHalo:'#182128', roadLabel:'#f5e4c3', buildingLabel:'#d2dde2'
 }
 
 function geometry(f) {
@@ -44,10 +82,10 @@ function geometry(f) {
     height:parseFloat(t.height)||0, levels:t.level?.split(/[,;]/) }
 }
 
-function compile() {
+function compile(data) {
   const layers = {land:[],plazas:[],streets:[],blocks:[],roofs:[],sections:[],
     parts:[],indoor:[],walls:[],walks:[],steps:[],central:[],names:[],minarets:[]}
-  for (const source of features) {
+  for (const source of data) {
     const f=geometry(source)
     const {id,t,cx,cy}=f
     if (id==='r11321727') continue // Worship area duplicates the building.
@@ -72,7 +110,7 @@ function compile() {
       else layers.roofs.push(f)
     } else if (t.building || t.amenity) {
       layers.blocks.push(f)
-      if (!t.amenity && t.name && Math.hypot(cx,cy)>285) layers.names.push(f)
+      if ((!t.amenity || t.building==='mosque') && t.name && Math.hypot(cx,cy)>285) layers.names.push(f)
     }
   }
   layers.streets.sort((a,b)=>(+a.t.layer||0)-(+b.t.layer||0))
@@ -99,9 +137,29 @@ export function makePlan(canvas) {
   const tile=document.createElement('canvas')
   const buffer=tile.getContext('2d',{alpha:false})
   let ctx=surface,cache
-  const layers=compile()
+  const layers=compile(features)
   const foliage=trees.map(local)
-  let width,height,dpr,view,c,s,k
+  let width,height,dpr,view,c,s,k,theme=day,loading=false
+  // Keep the wider city network off the critical path. Its geometry is
+  // built in short batches to avoid monopolising the main thread on iOS.
+  async function loadCity() {
+    loading=true
+    try {
+      const data=(await import('./geo/roads.json')).default
+      for(let i=0; i<data.length; i+=350) {
+        const batch=compile(data.slice(i,i+350))
+        for(const key of Object.keys(batch)) layers[key].push(...batch[key])
+        await new Promise(resolve=>setTimeout(resolve,0))
+      }
+      layers.names.sort((a,b)=>(b.width||0)-(a.width||0)||b.distance-a.distance)
+      layers.streets.sort((a,b)=>(+a.t.layer||0)-(+b.t.layer||0))
+      cache=null
+      if(view && canvas.style.visibility!=='hidden') draw(view)
+    } catch (err) {
+      console.warn('City map could not load. Using the mosque area.',err)
+      setTimeout(()=>{loading=false},30000)
+    }
+  }
   function resize() {
     dpr=Math.min(2,window.devicePixelRatio||1)
     cache=null
@@ -130,6 +188,8 @@ export function makePlan(canvas) {
 
   function draw(camera) {
     view=camera
+    theme=view.night ? night : day
+    if(!loading) loadCity()
     c=Math.cos(view.angle);s=Math.sin(view.angle);k=view.scale
     const px=1/k
     const offsetX=(width/2-view.cx)*px, offsetY=(height/2-view.cy)*px
@@ -143,13 +203,13 @@ export function makePlan(canvas) {
     surface.translate(-view.x,-view.z)
     // Reuse an oversized north-up tile at city scale. Street labels are
     // painted separately in screen space so they remain sharp when rotating.
-    if (k<1.75) {
-      const unit=2**(Math.ceil(4*Math.log2(k))/4)
-      if (!cache || cache.level!==view.level || cache.unit!==unit ||
+    if (k<2.7) {
+      const unit=cache && k>cache.unit*.75 && k<cache.unit*1.18 ? cache.unit : k
+      if (!cache || cache.theme!==theme || cache.level!==view.level || cache.unit!==unit ||
           Math.abs(midX-cache.x)+halfX>cache.rw ||
           Math.abs(midY-cache.y)+halfY>cache.rh) {
         const rw=halfX+116*px, rh=halfY+116*px
-        cache={x:midX,y:midY,rw,rh,unit,level:view.level}
+        cache={theme,x:midX,y:midY,rw,rh,unit,level:view.level}
         const density=Math.min(unit*dpr,Math.sqrt(3800000/(4*rw*rh)))
         tile.width=Math.ceil(2*rw*density)
         tile.height=Math.ceil(2*rh*density)
@@ -175,56 +235,56 @@ export function makePlan(canvas) {
     const px=1/k, visible=bounds(x,y,w,h)
     const selected=f=>visible(f)&&(!view.level || !f.levels || f.levels.includes(view.level))
     const line=Math.max(.12,px*.9)
-    ctx.fillStyle='#f3f0e9';ctx.fillRect(x-w-1,y-h-1,2*w+2,2*h+2)
+    ctx.fillStyle=theme.ground;ctx.fillRect(x-w-1,y-h-1,2*w+2,2*h+2)
     ctx.lineCap=ctx.lineJoin='round'
 
     for (const {path,t} of layers.land.filter(visible)) {
-      fill(path,['greenfield','grass','cemetery'].includes(t.landuse)?'#d9e6cd':'#ebe5da')
+      fill(path,['greenfield','grass','cemetery'].includes(t.landuse)?theme.green:theme.land)
     }
     for (const {path} of layers.plazas.filter(visible)) {
-      fill(path,'#fffcf2');stroke(path,'#d6cebc',line)
+      fill(path,theme.plaza);stroke(path,theme.plazaEdge,line)
       if (k>1.1) {
-        stroke(path,'#f4ead6',2.6)
-        stroke(path,'#d7c8a9',line*.8)
+        stroke(path,theme.plazaStripe,2.6)
+        stroke(path,theme.plazaLine,line*.8)
       }
     }
 
-    const roads=layers.streets.filter(visible)
+    const roads=layers.streets.filter(f=>visible(f) && (k>.25 || f.width>=5) && (k>.15 || f.width>=7))
     for (const tunneled of [true,false]) {
       const items=roads.filter(f=>!!f.t.tunnel===tunneled)
-      for(const f of items) stroke(f.path,tunneled?'#e7e1d4':'#d7d0c3',f.width+line*2)
+      for(const f of items) stroke(f.path,tunneled?theme.tunnelEdge:theme.roadEdge,f.width+line*2)
       for(const f of items) {
-        stroke(f.path,tunneled?'#f8f5ec':f.width>=8?'#fff5d8':'#ffffff',f.width)
+        stroke(f.path,tunneled?theme.tunnel:f.width>=8?theme.artery:theme.street,f.width)
         if (tunneled || f.t.highway==='construction') {
-          ctx.setLineDash([5,5]);stroke(f.path,'#cfc6b6',line);ctx.setLineDash([])
+          ctx.setLineDash([5,5]);stroke(f.path,theme.tunnelLine,line);ctx.setLineDash([])
         }
       }
     }
 
-    const blocks=layers.blocks.filter(visible), sections=layers.sections.filter(visible)
+    const blocks=layers.blocks.filter(f=>visible(f)&&f.size*k>3), sections=layers.sections.filter(visible)
     const shade=Math.min(2,px*3)
     // Offset footprints rather than blurred shadows for quick redraws on phones.
     ctx.save()
     ctx.translate(shade*.48,shade)
-    for(const f of blocks) fill(f.path,'#d4cbbb')
-    for(const f of sections) fill(f.path,'#9eb8ae')
+    for(const f of blocks) fill(f.path,theme.shadow)
+    for(const f of sections) fill(f.path,theme.mosqueShadow)
     ctx.restore()
     for (const {path,t} of blocks) {
-      const colour=t.amenity==='parking'?'#d5e0e6':
-        t.amenity==='water_point'||t.amenity==='toilets'?'#c9dce1':
-        t.building==='bridge'?'#eee2c3':
-        t.amenity==='place_of_worship'?'#cddfd3':
-        t.building==='hotel'?'#dfd6cf':'#e6e0d6'
-      fill(path,colour);stroke(path,'#cec5b8',line*.86)
+      const colour=t.amenity==='parking'?theme.parking:
+        t.amenity==='water_point'||t.amenity==='toilets'?theme.water:
+        t.building==='bridge'?theme.bridge:
+        t.amenity==='place_of_worship'||t.building==='mosque'?theme.prayer:
+        t.building==='hotel'?theme.hotel:theme.building
+      fill(path,colour);stroke(path,theme.buildingEdge,line*.86)
     }
-    for (const f of layers.roofs) if (visible(f)&&f.size*k>4) {
-      fill(f.path,f.t['building:material']==='glass'?'#ccd7d9':'#ebe6dc')
-      stroke(f.path,'#cdc4b7',line)
+    for (const f of layers.roofs) if (k>.38&&visible(f)&&f.size*k>4) {
+      fill(f.path,f.t['building:material']==='glass'?theme.glass:theme.roof)
+      stroke(f.path,theme.roofLine,line)
     }
 
     for (const f of sections) {
-      fill(f.path,districts[f.id])
-      stroke(f.path,'#91b1a4',Math.max(.55,px))
+      fill(f.path,theme.districts[f.id])
+      stroke(f.path,theme.galleryLine,Math.max(.55,px))
       if (k>.7) {
         ctx.save()
         ctx.clip(f.path,'evenodd')
@@ -232,11 +292,11 @@ export function makePlan(canvas) {
           ctx.save()
           ctx.translate(f.cx,f.cy)
           ctx.rotate(f.id==='r12790673' ? .103 : -.564)
-          stroke(grid,'#ffffff44',Math.max(.052,px*.7))
+          stroke(grid,theme.galleryTiles,Math.max(.052,px*.7))
           ctx.restore()
         }
-        stroke(f.path,'#fffdf0',4.2)
-        stroke(f.path,'#a0b8a5',1.3)
+        stroke(f.path,theme.galleryTrim,4.2)
+        stroke(f.path,theme.galleryEdge,1.3)
         ctx.restore()
       }
     }
@@ -246,68 +306,68 @@ export function makePlan(canvas) {
       const dome=t['roof:shape']==='dome'
       if (!dome && view.level && f.height>28) continue
       if (size>100) {
-        stroke(path,'#82a294',line)
+        stroke(path,theme.inset,line)
         continue
       }
-      const colour=dome?'#f6f4df':t['roof:shape']==='skillion'?'#e6efdf':
-        t['building:colour']==='#897e62'?'#bdd4c4':'#ecf3e8'
+      const colour=dome?theme.dome:t['roof:shape']==='skillion'?theme.skylight:
+        t['building:colour']==='#897e62'?theme.skillion:theme.section
       fill(path,colour)
-      stroke(path,dome?'#bba96e':'#98b5a9',line*.72)
-      if (dome && size*k>11) circle(cx,cy,Math.max(.4,size*.075),'#b09957')
+      stroke(path,dome?theme.domeLine:theme.sectionLine,line*.72)
+      if (dome && size*k>11) circle(cx,cy,Math.max(.4,size*.075),theme.domeTip)
     }
     for (const f of layers.minarets) if (visible(f)) {
-      circle(f.cx,f.cy,3.4,'#84a69b');circle(f.cx,f.cy,2.9,'#fffdec')
-      circle(f.cx,f.cy,1.6,'#b6a372')
+      circle(f.cx,f.cy,3.4,theme.tower);circle(f.cx,f.cy,2.9,theme.towerTrim)
+      circle(f.cx,f.cy,1.6,theme.towerTip)
     }
     for (const [x,z] of foliage) {
-      circle(x,z,2.2,'#acc59a');circle(x-.4,z-.4,1.6,'#c1d5b1')
+      circle(x,z,2.2,theme.tree);circle(x-.4,z-.4,1.6,theme.canopy)
     }
 
     const plaza=layers.mataf
     if (plaza && visible(plaza)) {
-      fill(plaza.path,'#fffef8')
+      fill(plaza.path,theme.mataf)
       ctx.save()
       ctx.clip(plaza.path,'evenodd')
-      stroke(plaza.path,'#e9e0c9',3.6)
-      stroke(plaza.path,'#c5b58b',.75)
-      stroke(borders,'#e4ddc9',Math.max(.09,.8*px))
+      stroke(plaza.path,theme.matafEdge,3.6)
+      stroke(plaza.path,theme.matafRim,.75)
+      stroke(borders,theme.rings,Math.max(.09,.8*px))
       if (k>3.5) {
         ctx.rotate(-.564)
-        stroke(grid,'#e2dcca80',.04)
+        stroke(grid,theme.marble,.04)
       }
       ctx.restore()
     }
     if (k>.65) {
       for(const f of layers.indoor.filter(selected)) {
-        fill(f.path,'#eef4ea');stroke(f.path,'#97b1a5',line)
+        fill(f.path,theme.room);stroke(f.path,theme.roomEdge,line)
       }
       for(const f of layers.walls.filter(selected)) {
-        stroke(f.path,'#8e9f92',Math.max(.5,px))
+        stroke(f.path,theme.wall,Math.max(.5,px))
       }
     }
 
-    const walks=layers.walks.filter(selected)
+    const walks=k>.22 ? layers.walks.filter(selected) : []
     for (const f of walks) {
       const bridge=f.t.bridge || f.t.highway==='pedestrian'
       const w=Math.max(1.4*px,bridge?3.8:1.9)
-      stroke(f.path,bridge?'#cdbf9f':'#93aa9f',w+line)
+      stroke(f.path,bridge?theme.crossingEdge:theme.pathEdge,w+line)
     }
     for (const f of walks) {
       const bridge=f.t.bridge || f.t.highway==='pedestrian'
       const w=Math.max(1.4*px,bridge?3.8:1.9)
-      stroke(f.path,bridge?'#fff7db':'#fcfffb',w)
+      stroke(f.path,bridge?theme.crossing:theme.path,w)
       if (k>1) {
         ctx.setLineDash([.55,.95])
-        stroke(f.path,bridge?'#bba472':'#669f90',Math.max(.23,px*.85))
+        stroke(f.path,bridge?theme.crossingDot:theme.pathDot,Math.max(.23,px*.85))
         ctx.setLineDash([])
       }
     }
     if (k>.75) for (const f of layers.steps.filter(selected)) {
       const w=Math.max(2.2,3*px)
       ctx.lineCap='butt'
-      stroke(f.path,f.t.conveying?'#408e80':'#9ba7a0',w)
+      stroke(f.path,f.t.conveying?theme.conveyor:theme.stair,w)
       ctx.setLineDash([Math.max(.24,px*.8),Math.max(.33,px*1.45)])
-      stroke(f.path,'#fffdf4',w*.8)
+      stroke(f.path,theme.step,w*.8)
       ctx.setLineDash([])
       ctx.lineCap='round'
     }
@@ -346,7 +406,8 @@ export function makePlan(canvas) {
       const label=f.t[view.ar?'name:ar':'name:en'] ||
         (/[\u0600-\u06ff]/.test(f.t.name)===!!view.ar?f.t.name:null)
       if (!label || seen.has(label)) continue
-      if ((road && f.width*k<2.7) || (!road && (k<.7 || f.size*k<93))) continue
+      if (road && f.distance*k < 50) continue
+      if ((road && f.width*k<Math.min(2.7,k*10)) || (!road && (k<.7 || f.size*k<93))) continue
       const size=view.ar?13:Math.max(10.5,Math.min(13,10+k*.95))
       ctx.font=(road?650:560)+' '+size+'px '+font+', sans-serif'
       const w=ctx.measureText(label).width+12
@@ -379,8 +440,8 @@ export function makePlan(canvas) {
         used.some(b=>Math.abs(x-b.x)<rw+b.rw && Math.abs(y-b.y)<rh+b.rh)) continue
       used.push({x,y,rw,rh});seen.add(label)
       ctx.save();ctx.translate(x,y);ctx.rotate(angle)
-      ctx.strokeStyle=road?'#fffdf2':'#f5f1eb';ctx.lineWidth=3
-      ctx.fillStyle=road?'#776749':'#756d65'
+      ctx.strokeStyle=road?theme.roadHalo:theme.buildingHalo;ctx.lineWidth=3
+      ctx.fillStyle=road?theme.roadLabel:theme.buildingLabel
       ctx.strokeText(label,0,0);ctx.fillText(label,0,0)
       ctx.restore()
     }

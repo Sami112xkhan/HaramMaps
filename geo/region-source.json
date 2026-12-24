@@ -1,0 +1,55 @@
+{
+  "attribution": "© OpenStreetMap contributors",
+  "copyright": "https://www.openstreetmap.org/copyright",
+  "license": "ODbL 1.0",
+  "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "retrievedUtc": "2026-12-24",
+  "extracts": [
+    {
+      "file": "tanim.raw",
+      "source": "https://api.openstreetmap.org/api/0.6/map?bbox=39.785,21.46,39.818,21.48",
+      "sha256": "bdaa17cbc3e136a35dba56686e81f1f3b751438fe5a7266580222e111ca8aa83"
+    },
+    {
+      "file": "north.raw",
+      "source": "https://api.openstreetmap.org/api/0.6/map?bbox=39.79,21.432,39.84,21.46",
+      "sha256": "52b3aee5563496ae5cc9c639f71a2991075a51f83b12d9ebd83ec49dc768c5da"
+    },
+    {
+      "file": "west.raw",
+      "source": "https://api.openstreetmap.org/api/0.6/map?bbox=39.79,21.4,39.81,21.432",
+      "sha256": "8ebf91e01bdc80b92dd6a5a33d426719e7ad1a898ede5b07c80156c7b7c7548e"
+    },
+    {
+      "file": "ajyad.raw",
+      "source": "https://api.openstreetmap.org/api/0.6/map?bbox=39.81,21.4,39.84,21.432",
+      "sha256": "cd9ca2153404cb84fc4231e3ac00ebfd95bd8bb98c441f4aab0136fb23268f18"
+    },
+    {
+      "file": "east.raw",
+      "source": "https://api.openstreetmap.org/api/0.6/map?bbox=39.818,21.46,39.84,21.48",
+      "sha256": "6d93fbd9e940bccd79f3f44e6a91e1a9af5d5b53dd3a3d2d048e1551c67b34c6"
+    }
+  ],
+  "bbox": [
+    39.79,
+    21.4,
+    39.84,
+    21.48
+  ],
+  "crs": "WGS84, longitude and latitude",
+  "pois": 493,
+  "counts": {
+    "hotel": 368,
+    "landmark": 3,
+    "prayer": 119,
+    "parking": 3
+  },
+  "ways": 3735,
+  "methods": [
+    "Selected OSM tourism, worship and landmark records. Display names are normalized or translated. Hotel records are community reports and can be outdated.",
+    "Point features use mapped coordinates. Polygon labels use an interior point on the middle horizontal scanline. Labels do not identify an entrance.",
+    "Street and building data supplement features.json. Existing way IDs are excluded. Douglas-Peucker simplification tolerances range from 0.25 to 1.5 metres.",
+    "The regional roads provide map context only. The pedestrian routing graph does not include this extension."
+  ]
+}
