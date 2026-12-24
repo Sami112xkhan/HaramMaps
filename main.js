@@ -217,9 +217,10 @@ function gpsHTML(){
  }
  if(!fix)return '<p>'+status[gps.status]+'</p>'+btn(gps.status==='searching'?'stopGps':'locate',gps.status==='searching'?t('Cancel','إلغاء'):t('Try again','حاول مجدداً'),'','primary')+btn('dropStart',t('Pick a starting point','حدّد نقطة الانطلاق'),'','secondary')
  const covered=inside(fix)
- return `<div class="gpsRead"><bdi>${coord(fix)}</bdi> <strong>±${measure(fix.accuracy)}</strong></div><p>${covered?t('GPS can drift indoors and cannot identify your floor.','قد يخطئ تحديد الموقع داخل المبنى ولا يمكن تحديد الدور.'):t('Outside this map. The Kaaba is ','خارج نطاق الخريطة. المسافة إلى الكعبة ')+measure(distance(fix,index[K]))+t(' away in a straight line.',' بخط مستقيم.')}</p>
+ return `<div class="gpsRead"><bdi>${coord(fix)}</bdi> <strong>±${measure(fix.accuracy)}</strong></div>
+ <div class="startActions">${btn('stopGps',ic('LocateOff',18)+t('Stop location','إيقاف التتبع'))}</div><p>${covered?t('GPS can drift indoors and cannot identify your floor.','قد يخطئ تحديد الموقع داخل المبنى ولا يمكن تحديد الدور.'):t('Outside this map. The Kaaba is ','خارج نطاق الخريطة. المسافة إلى الكعبة ')+measure(distance(fix,index[K]))+t(' away in a straight line.',' بخط مستقيم.')}</p>
  ${covered?btn('centerGps',ic('LocateFixed',18)+t('Follow my position','تتبّع موقعي'),'','primary'):''}
- <div class="startActions">${covered?btn('park',ic('CarFront',18)+t('Save parking','حفظ الموقف')):''}${btn('stopGps',ic('LocateOff',18)+t('Stop location','إيقاف التتبع'))}</div>`
+ ${covered?'<div class="startActions">'+btn('park',ic('CarFront',18)+t('Save parking','حفظ الموقف'))+'</div>':''}`
 }
 function onLocation(){
  fix=freshFix(gps.fix)?locate(gps.fix):null
